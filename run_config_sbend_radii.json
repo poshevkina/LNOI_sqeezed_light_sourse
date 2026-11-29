@@ -1,0 +1,16 @@
+{
+  "report": "sbend-radii",
+  "spatial": true,
+  "cores": 4,
+  "mode_count": 8,
+  "neff_shift": 2.15,
+  "geometries": [
+    {"name": "r15", "g_in": 3, "g_out": 1, "R1": 15, "R2": 15, "L_in": 3, "L_out": 3, "ln_hmax_um": 0.19},
+    {"name": "r25", "g_in": 3, "g_out": 1, "R1": 25, "R2": 25, "L_in": 3, "L_out": 3, "ln_hmax_um": 0.19},
+    {"name": "r40", "g_in": 3, "g_out": 1, "R1": 40, "R2": 40, "L_in": 3, "L_out": 3, "ln_hmax_um": 0.19}
+  ],
+  "inputs": [
+    {"family": "quasi-TE", "side": "left"},
+    {"family": "quasi-TM", "side": "left"}
+  ]
+}

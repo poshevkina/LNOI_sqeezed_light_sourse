@@ -1,0 +1,20 @@
+{
+  "cores": 4,
+  "mode_count": 8,
+  "neff_shift": 2.15,
+  "geometries": [
+    {
+      "name": "reference",
+      "g_in": 3.0,
+      "g_out": 1.0,
+      "R1": 25.0,
+      "R2": 25.0,
+      "L_in": 3.0,
+      "L_out": 3.0
+    }
+  ],
+  "inputs": [
+    {"family": "quasi-TE", "side": "left"},
+    {"family": "quasi-TM", "side": "left"}
+  ]
+}

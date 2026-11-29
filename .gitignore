@@ -27,6 +27,9 @@ Thumbs.db
 # COMSOL run locks.
 /results/comsol/**/.run.lock
 
+# Local COMSOL snapshots saved inside results, including earlier S-bend runs.
+/results/**/*.mph
+
 # Derived COMSOL template and local equivalence runs.
 /linbo3/comsol_models/coupled/coupled_waveguides_2d_clean.mph
 /results/verification/coupled_clean/
@@ -38,3 +41,9 @@ Thumbs.db
 /results/comsol/coupled-waveguides-2d/
 /results/studies/coupled-modes/
 /results/studies/coupler-3d*/
+
+# S-bend numerical cache, generated reports and custom Desktop exports.
+/results/comsol/sbend/
+/results/studies/sbend/
+/results/studies/sbend-radii/
+/linbo3/comsol_models/sbend/desktop/local/

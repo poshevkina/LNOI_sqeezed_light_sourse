@@ -8,23 +8,64 @@
   поиска для 2D-пары. `linbo3.comsol_models.coupled.model` задаёт теги MPH,
   параметры материала и dataset. `analysis.py` сопоставляет решения по
   поляризации, векторной чётности и перекрытию комплексных полей.
-- `studies.coupler_3d` запускает `coupler_3d.numeric.main`: фиксированный
-  g=0,8 мкм, две поляризации, четыре Numeric BMA и Frequency Domain.
-  `coupler_3d_single` и `coupler_3d_compare` — совместимые точки входа в тот же сценарий.
-- `numeric.load_pair` проверяет сохранённую 2D-пару, SHA полей, геометрию,
-  материалы и симметрию Ex/Ey. `ensure_2d` при необходимости считает только g=0,8.
+- `studies.coupler_3d` управляет расчётом при фиксированном g=0,8 мкм
+  для двух поляризаций, с четырьмя Numeric BMA и Frequency Domain.
+  Адаптер `StraightCoupler3D` применяет параметры к MPH и выполняет расчёт.
+- `StraightCoupler3D.load_pair` проверяет сохранённую 2D-пару, SHA полей, геометрию,
+  материалы и симметрию Ex/Ey. Пользователь запускает отдельный этап
+  `--solve-2d` для пилота g=0,8.
   `configure` обновляет study.shift и ручные Eigenvalue shift для четырёх портов.
   Исходный MPH, сетка, фазы и мощности сохраняются. `solver._extract` выгружает
   поля и потоки; `read_bma_neff` читает собственное значение каждого StoreSolution.
 - Старые `template.py`, `cache.py` и помощники User defined вынесены в `legacy/coupler_3d/` для
-  исторических данных и тестов; действующий CLI их расчёт не вызывает.
+  исторических данных; действующий CLI их расчёт не вызывает.
+
+## Границы кода
+
+В сценарии S-изгиба `input_sections()` запрашивает у `CoupledWaveguides2D` три
+`SectionFields` на общей сетке. `SBendCoupler3D.build_profiles()` проверяет
+совместимость сечений и собирает `Profiles`. Затем `solve()` возвращает
+`SBendResult` с зафиксированной постановкой и происхождением полей.
+`Workspace` задаёт каталоги и разрешение на расчёт. `FieldCache` и
+`ComsolResultCache` проверяют манифесты и блокируют запись отдельных
+случаев. Читаемый пример доступен в `studies.sbend_walkthrough`.
+
+Общие численные функции проекции E/H находятся в `linbo3.modal_projection`.
+Сбор входа S-изгиба находится в `sbend.modal_analysis`, а выбор мод пары —
+в `coupled.analysis`.
+Самостоятельный этап `--project` читает сохранённые поля и выдаёт четыре
+компоненты на каждое направление распространения по векторной чётности.
+Для прямого каплера `coupler_3d.inputs` читает и проверяет 2D-моды,
+`coupler_3d.model` управляет MPH, а `coupler_3d.analysis` и
+`coupled.plots` работают с готовой 3D-выгрузкой.
+
+`Workspace` передаёт каталоги и разрешение на тяжёлый расчёт.
+`FieldCache` и `ComsolRunStore` ведут 2D-выгрузки и статусы,
+`ComsolResultCache` проверяет подготовленные MPH и 3D-выгрузки,
+`SpectrumCache` читает компактные и локальные полные спектры,
+`AnalysisCache` отвечает за классификацию и ветви, `ReportStore`
+публикует отчёты. Оба класса находятся в `storage.py`.
+Формула SPDC и `SpdcSolver` находятся в `spdc.py`. Класс
+возвращает спектральный результат по готовому случаю или по явно
+разрешённому расчёту.
+
+Порядок физических вызовов находится в `studies.sbend_coupler`.
+Обе команды разбирают флаги в `linbo3.cli.sbend`. Конфиг серии и поиск
+артефактов случая обслуживает `linbo3.comsol_models.sbend.workflow`,
+а CSV и графики публикует `linbo3.comsol_models.sbend.report`.
+
+`linbo3.comsol_models` экспортирует `SingleWaveguide2D`, `CoupledWaveguides2D`,
+`StraightCoupler3D` и `SBendCoupler3D`. Параметры экземпляра отделены от
+параметров серии. Сценарии передают выбранные моды следующим моделям явно.
+Численные функции работают с массивами, а запись ведётся через `linbo3.artifacts`.
+Штатные тесты не импортируют архив UserDefined.
 
 ## Кэш и координаты
 
 - 2D-выгрузка связывает CSV с ID решений и комплексный NPZ через
   JSON-ссылку. `results/studies/coupled-modes/pairs.csv` задаёт пары
   для 3D, `candidates.csv` связывает их с исходными полями.
-- Новый 3D-ключ в `numeric.py` включает тип и версию workflow, SHA исходного MPH
+- Новый 3D-ключ в `StraightCoupler3D.recipe` включает тип и версию workflow, SHA исходного MPH
   и SiO₂, поляризацию, ID, n_eff и SHA полей 2D. Данные сохраняются в
   `results/comsol/coupler-3d-numeric/`. `complete.json` проверяется по рецепту,
   SHA `sections.npz` и подготовленного `model.mph`. Старый кэш не принимается.
@@ -41,14 +82,14 @@
 
 ## Проверка изменений
 
-У команд сравнения и пилота `--dry-run` показывает задачи и кэш.
+У сценария прямого каплера `--dry-run` показывает задачи и кэш.
 Запуск без `--solve` строит отчёт по готовым данным. Отдельный случай
 с `--solve` использует закэшированный результат при совпадении ключа.
 Команды 3D сохраняют графики через Agg.
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py"
-python -m studies.coupler_3d_compare --dry-run
+python -m studies.coupler_3d --dry-run
 ```
 
 Первое действие подходит для проверки кода без решателя. Второе

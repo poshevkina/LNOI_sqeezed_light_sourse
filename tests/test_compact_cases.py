@@ -8,12 +8,11 @@ from unittest.mock import patch
 import numpy as np
 
 from linbo3.artifacts import write_json
-from linbo3.case_cache import cache_case
+from linbo3.case_cache import SpectrumCache
 from linbo3.compact_cases import compact_case, remove_full_jsa
 from linbo3.dispersion import Mode
-from linbo3.marginal_spectra import _densities_from_marginals, fwhm, marginal_densities
+from linbo3.marginal_spectra import densities_from_marginals, fwhm, marginal_densities
 from linbo3.pump_hybridization import contribution_interval
-from linbo3.spectral_projections import saved_sum_frequency
 from linbo3.spdc import calculate_spectrum
 
 
@@ -28,7 +27,7 @@ class CompactCases(unittest.TestCase):
             path = root / "case.npz"
             full = root / "jsa_full" / "full.npz"
             signature = dict(case_key="fixture", points=points)
-            public, _ = cache_case(path, full, signature, lambda: spectrum)
+            public, _ = SpectrumCache.resolve_compact(path, full, signature, lambda: spectrum)
             legacy = {key: value for key, value in public.items()
                       if key not in {"storage_version", "omega_sum", "sum_frequency_mass"}}
             np.savez_compressed(path, **legacy, IMatrix=spectrum.jsi)
@@ -36,7 +35,7 @@ class CompactCases(unittest.TestCase):
             omega = spectrum.angular_frequency_rad_per_fs
             expected = marginal_densities(omega, spectrum.jsi)
             with np.load(path) as file:
-                interval = contribution_interval(*saved_sum_frequency(file))
+                interval = contribution_interval(*SpectrumCache.sum_frequency(file))
 
             write_json(full.with_name("case.json"), signature)
             np.savez_compressed(full, jsa=spectrum.jsa, omega_signal_rad_per_fs=omega,
@@ -56,13 +55,13 @@ class CompactCases(unittest.TestCase):
                 np.testing.assert_array_equal(file["schmidt_weights"], spectrum.schmidt_weights)
                 np.testing.assert_array_equal(file["jsa_preview"], legacy["jsa_preview"])
                 np.testing.assert_array_equal(file["plot_jsi"], legacy["plot_jsi"])
-                self.assertEqual(contribution_interval(*saved_sum_frequency(file)), interval)
-                direct = _densities_from_marginals(file["w_grid"], file["S_s"], file["S_i"])
+                self.assertEqual(contribution_interval(*SpectrumCache.sum_frequency(file)), interval)
+                direct = densities_from_marginals(file["omega_rad_per_fs"], file["S_s"], file["S_i"])
                 for key, exact in expected.items():
                     np.testing.assert_array_equal(direct[key], exact)
                 self.assertEqual(fwhm(direct["omega"], direct["signal_omega"]),
                                  fwhm(expected["omega"], expected["signal_omega"]))
-            stored, hit = cache_case(path, full, signature, lambda: self.fail("Unexpected SVD"))
+            stored, hit = SpectrumCache.resolve_compact(path, full, signature, lambda: self.fail("Unexpected SVD"))
             self.assertTrue(hit)
             self.assertEqual(stored["K"], spectrum.schmidt_number)
             self.assertTrue(full.exists())

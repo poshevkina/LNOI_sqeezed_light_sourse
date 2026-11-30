@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "settings",
+    "references": {}
+  },
   "algorithm_version": 1,
   "anchors_um": {
     "IS": 1.55,

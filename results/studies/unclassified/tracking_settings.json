@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "tracking_settings",
+    "references": {}
+  },
   "tracking": {
     "imag_limit": 1e-06,
     "min_overlap": 0.9,

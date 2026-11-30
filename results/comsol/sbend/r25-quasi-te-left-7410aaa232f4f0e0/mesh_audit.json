@@ -1,4 +1,11 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "mesh_audit",
+    "references": {
+      "mesh_audit.npz": "ca36f1dbebc7b8d9f8a20caca973bcbe7eeff6e904611083a53ee536010495c7"
+    }
+  },
   "version": 1,
   "mph_sha256": "e1c4b9d8b73021ff306b2864748389d036e70df52d1e3f477bccdb03a752e660",
   "data_sha256": "ca36f1dbebc7b8d9f8a20caca973bcbe7eeff6e904611083a53ee536010495c7"

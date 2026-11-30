@@ -1,4 +1,11 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "prepared",
+    "references": {
+      "sections.npz": "31f09ccc57fef02a1cc7c7ec9802d6bf80a227c7e76215a74b8f4ecc8a294368"
+    }
+  },
   "recipe": {
     "version": 3,
     "source_sha256": "c70dce984cf9a652f6634d930b8877dadce7822537d0ac346185fee44cfdad00",

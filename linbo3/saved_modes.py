@@ -64,25 +64,28 @@ def load_pair(directory, band, wavelengths):
     table = pd.read_csv(directory / f"{band}_raw.csv", float_precision="round_trip")
     path, checksum = _field_reference(directory, band)
     raw = load_modal_npz(path, expected_sha256=checksum)
-    for column in ("outer_solnum", "solnum"):
-        if not np.array_equal(table[column], getattr(raw, column)):
-            raise ValueError(f"{band}: идентификаторы решений в CSV и NPZ различаются")
-    for column, values in (("wavelength_um", raw.wavelength_um), ("neff_real", raw.neff.real),
-                           ("neff_imag", raw.neff.imag)):
-        if len(table[column]) != len(values) or not np.allclose(table[column], values, rtol=0, atol=1e-12,
-                                                               equal_nan=True):
-            raise ValueError(f"{band}: столбец {column} не соответствует NPZ")
-    if not np.array_equal(np.unique(raw.wavelength_um), wavelengths):
-        raise ValueError(f"{band}: сетка длин волн не соответствует манифесту")
+    validate_modal_table(table, raw.wavelength_um, raw.neff, raw.outer_solnum, raw.solnum,
+                         wavelengths=wavelengths, label=band)
     return table, raw
 
 
-def inspect_modes(run_dir, *, output_dir=None, tracking=None, anchor_solnums=None, widths_um=None):
+def validate_modal_table(table, wavelength_um, neff, outer_solnum, solnum, *, wavelengths, label):
+    if not (np.array_equal(table["outer_solnum"], outer_solnum) and np.array_equal(table["solnum"], solnum)):
+        raise ValueError(f"{label}: идентификаторы решений в CSV и NPZ различаются")
+    for column, values in (("wavelength_um", wavelength_um), ("neff_real", neff.real), ("neff_imag", neff.imag)):
+        if len(table[column]) != len(values) or not np.allclose(table[column], values, rtol=0, atol=1e-12,
+                                                               equal_nan=True):
+            raise ValueError(f"{label}: столбец {column} не соответствует NPZ")
+    if not np.array_equal(np.unique(wavelength_um), wavelengths):
+        raise ValueError(f"{label}: сетка длин волн не соответствует манифесту")
+
+
+def inspect_modes(run_dir, *, output_dir=None, tracking=None, anchor_solnums=None, widths_um=None, profile="main"):
     """Plot every width/band, including rejected points and failed or incomplete pairs."""
     from .interpolation_plots import plot_raw
 
     run_dir = Path(run_dir)
-    output = Path(output_dir) if output_dir is not None else analysis_root(run_dir) / "mode_diagnostics"
+    output = Path(output_dir) if output_dir is not None else analysis_root(run_dir, profile=profile) / "mode_diagnostics"
     output.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((run_dir / "config.json").read_text(encoding="utf-8-sig"))
     status = json.loads((run_dir / "status.json").read_text(encoding="utf-8-sig"))

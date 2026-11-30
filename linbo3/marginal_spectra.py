@@ -8,9 +8,9 @@ import pandas as pd
 from matplotlib import pyplot as plt
 from matplotlib.ticker import MaxNLocator
 
+from .case_cache import SpectrumCache
 from .frequency import LIGHT_SPEED_M_PER_FS
 from .spatial_workflow import label_key, spatial_saved_is_current
-from .cached_spectra import cached_case
 
 
 @dataclass(frozen=True)
@@ -63,10 +63,10 @@ def marginal_densities(omega,jsi):
         raise ValueError('Суммирование рассчитано на равномерную сетку ω')
     signal=jsi.sum(axis=0)*spacing[0]
     idler=jsi.sum(axis=1)*spacing[0]
-    return _densities_from_marginals(omega, signal, idler)
+    return densities_from_marginals(omega, signal, idler)
 
 
-def _densities_from_marginals(omega, signal, idler):
+def densities_from_marginals(omega, signal, idler):
     # Vacuum wavelength in nm; use the same rounded c as the rest of the project.
     constant=2*np.pi*LIGHT_SPEED_M_PER_FS*1e9
     wavelength=constant/omega
@@ -78,7 +78,7 @@ def _densities_from_marginals(omega, signal, idler):
                 idler_wavelength=idler[order]*jacobian)
 
 
-def _width_text(value,unit):
+def width_text(value,unit):
     if not np.isfinite(value.width):return 'FWHM: вне окна'
     suffix=' (главн. пик)' if value.intervals>1 else ''
     return f'FWHM = {value.width:.3g} {unit}'+suffix
@@ -99,13 +99,13 @@ def plot_marginal_spectra(run_dir,spatial,output,*,points=1501,dpi=150,cache_dir
     cases={};records=[]
     for width,mapping in spatial.study.pump_map.items():
         for label,block in mapping.items():
-            path,pulse=cached_case(cache_dir,spatial,width,label,summary,manifest,points)
+            path,pulse=SpectrumCache.reported_case(cache_dir,spatial,width,label,summary,manifest,points)
             if not path.is_file():raise FileNotFoundError('Нет спектрального случая в кэше; выполни раздел 5 с RUN_STUDY=True: '+str(path))
-            with np.load(path,allow_pickle=False) as saved:
+            with SpectrumCache.open_arrays(path) as saved:
                 if "S_s" in saved and "S_i" in saved:
-                    spectra = _densities_from_marginals(saved["w_grid"], saved["S_s"], saved["S_i"])
+                    spectra = densities_from_marginals(saved["omega_rad_per_fs"], saved["S_s"], saved["S_i"])
                 else:
-                    spectra = marginal_densities(saved["w_grid"], saved["IMatrix"])
+                    spectra = marginal_densities(saved["omega_rad_per_fs"], saved["IMatrix"])
             for coordinate,xkey in (('omega','omega'),('wavelength','wavelength_nm')):
                 for role in ('signal','idler'):
                     result=fwhm(spectra[xkey],spectra[f'{role}_{coordinate}'])
@@ -135,7 +135,7 @@ def plot_marginal_spectra(run_dir,spatial,output,*,points=1501,dpi=150,cache_dir
                     for role,mode,color,style in (('signal',spatial.signal_label,'#1767a4','-'),('idler',spatial.idler_label,'#d56319','--')):
                         result=spectra[f'{role}_{coordinate}_fwhm']
                         y=peak_normalize(spectra[f'{role}_{coordinate}'])
-                        ax.plot(x,y,color=color,ls=style,lw=1.6,label=f'{role} {mode}\n'+_width_text(result,unit))
+                        ax.plot(x,y,color=color,ls=style,lw=1.6,label=f'{role} {mode}\n'+width_text(result,unit))
                         if np.isfinite(result.width):
                             ax.plot([result.left,result.right],[.5,.5],color=color,lw=1,alpha=.6)
                     metadata=spatial.modes.loc[spatial.modes.width_um.eq(width)&spatial.modes.pump_label.eq(label)].iloc[0]

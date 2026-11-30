@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "settings",
+    "references": {}
+  },
   "degree": 6,
   "pulse_fs": 2000.0,
   "half_window": 0.0025,

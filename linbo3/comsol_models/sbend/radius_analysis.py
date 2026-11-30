@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from ...artifacts import file_hash, read_json
-from .outlet import OutputModes
+from ...modal_projection import OutputModes
 from .spatial import WALL_NAMES
 
 
@@ -23,10 +23,11 @@ class RadiusResult:
 
     @classmethod
     def load(cls, job):
-        metadata = read_json(job.completed_path)
-        with np.load(job.output_path, allow_pickle=False) as saved:
-            data = {key: saved[key] for key in saved.files}
-        return cls(job.parameters, data, OutputModes.from_arrays(data, metadata["modes"]["outgoing"]))
+        result = job.result()
+        if result is None:
+            raise FileNotFoundError(f"Нет проверенного пространственного результата: {job.output_path}")
+        data = result.arrays()
+        return cls(result.settings, data, OutputModes.from_arrays(data, result.modes["outgoing"]))
 
     @property
     def name(self):

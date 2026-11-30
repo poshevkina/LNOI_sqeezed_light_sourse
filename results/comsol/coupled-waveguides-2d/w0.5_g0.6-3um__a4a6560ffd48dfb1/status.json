@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "status",
+    "references": {}
+  },
   "state": "complete",
   "groups": {
     "g_0.6": "ready",

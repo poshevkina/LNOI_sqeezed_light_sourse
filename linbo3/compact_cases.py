@@ -6,8 +6,9 @@ from zipfile import BadZipFile, ZipFile
 
 import numpy as np
 
-from .artifacts import atomic_path, file_lock, read_json
-from .case_cache import STORAGE_VERSION, projections, validate_compact
+from .artifacts import atomic_path, file_lock, read_json, write_manifest
+from .case_cache import STORAGE_VERSION, validate_compact
+from .migrate_artifacts import canonical_case
 
 
 def legacy_jsi_size(path):
@@ -20,21 +21,11 @@ def legacy_jsi_size(path):
 
 def compact_case(path, points):
     """Verify the replacement before committing it with a single file rename."""
+    path = Path(path)
     with np.load(path, allow_pickle=False) as source:
-        saved = {key: source[key] for key in source.files if key != "IMatrix"}
-        if "IMatrix" not in source:
-            validate_compact(saved, points)
+        saved = canonical_case(source, points)
+        if set(source.files) == saved.keys() and int(source["storage_version"]) == STORAGE_VERSION:
             return False
-        jsi = source["IMatrix"]
-    projected = projections(saved["w_grid"], jsi)
-    for key in ("S_s", "S_i"):
-        if not np.array_equal(saved[key], projected[key]):
-            raise ValueError(f"Saved marginal differs from the full matrix: {key}")
-    idx = saved["preview_indices"]
-    if not np.array_equal(saved["plot_jsi"], jsi[np.ix_(idx, idx)]):
-        raise ValueError("Saved preview differs from the full matrix")
-    saved.update(projected, storage_version=np.asarray(STORAGE_VERSION))
-    validate_compact(saved, points)
     with atomic_path(path) as temporary:
         np.savez_compressed(temporary, **saved)
         with np.load(temporary, allow_pickle=False) as check:
@@ -43,6 +34,9 @@ def compact_case(path, points):
                 not np.array_equal(check[key], value, equal_nan=True) for key, value in saved.items()
             ):
                 raise ValueError("Compact copy failed verification")
+    manifest = path.with_name("case.json")
+    if manifest.is_file():
+        write_manifest(manifest, read_json(manifest), kind="spdc-case", related=(path,))
     return True
 
 
@@ -59,7 +53,7 @@ def remove_full_jsa(path, full, signature):
         with np.load(full, allow_pickle=False) as raw:
             preview = raw["jsa"][np.ix_(idx, idx)].astype(np.complex64)
             if (not np.array_equal(preview, case["jsa_preview"])
-                    or any(not np.array_equal(raw[key], case["w_grid"])
+                    or any(not np.array_equal(raw[key], case["omega_rad_per_fs"])
                            for key in ("omega_signal_rad_per_fs", "omega_idler_rad_per_fs"))):
                 raise ValueError("Full JSA differs from the compact preview")
     size = full.stat().st_size

@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "comparison",
+    "references": {}
+  },
   "model_sha256": "f198eb111201de0d51c9e77aa9db361c0cea399db78755fc2356c0020aabff3a",
   "clean_run": "w0.5_g0.8-1um__82768ccf7e294dff",
   "geometry": {

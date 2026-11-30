@@ -2,8 +2,9 @@
 from pathlib import Path
 import numpy as np
 import pandas as pd
+from .storage import AnalysisCache
 from .artifacts import read_json
-from .case_cache import validate_compact
+from .case_cache import SpectrumCache
 from .dispersion import Mode
 from .frequency import um_to_omega
 from .interpolation import fit_dispersion
@@ -83,21 +84,7 @@ def restore_spatial(folder, source, manifest, settings, degree=6):
 
 
 def read_case(folder, row):
-    path = (Path(folder) / row['npz']).resolve()
-    metadata = read_json(path.with_name('case.json'))
-    if metadata.get('case_key') != row['case_key']:
-        raise ValueError(f'Ключ случая не совпадает: {path}')
-    with np.load(path, allow_pickle=False) as saved:
-        case = {k: saved[k] for k in saved.files}
-    points = int(metadata['points'])
-    validate_compact(case, points)
-    checks = {'K': float(case['K']), 'N_POINTS': points,
-              't_fs': metadata['pulse_fwhm_fs'], 'DW': metadata['half_window_rad_per_fs'],
-              'degree': int(str(metadata['method']).removeprefix('poly')), 'width_um': metadata['width_um']}
-    for key, value in checks.items():
-        if key in row and not np.isclose(float(row[key]), value, rtol=1e-10, atol=1e-12):
-            raise ValueError(f'Строка отчёта и случай расходятся: {key}')
-    return case
+    return SpectrumCache().read_report_case(folder, row).values
 
 
 def matching_degree(table, degree, signal, idler):
@@ -108,12 +95,15 @@ def matching_degree(table, degree, signal, idler):
 ANALYSIS_VERSION = 1
 
 def prepare_source_analysis(source, output, *, classification, tracking, degree=6,
-                            signal_label='TM0', idler_label='TE0', force=False):
+                            signal_label='TM0', idler_label='TE0', force=False, workspace=None,
+                            allow_compute=True):
     """Reuse verified tracking/classification; cheap fits remain editable in the notebook."""
-    from .artifacts import file_hash, file_lock, write_json
+    from .artifacts import file_hash, write_manifest
     from .mode_classification import classify_run, ClassificationReport
     from .spatial_workflow import prepare_spatial_study
-    source, output = Path(source).resolve(), Path(output).resolve()
+    source = Path(source).resolve()
+    cache = workspace.analysis if workspace is not None else AnalysisCache()
+    output = cache.directory(source) if output is None else Path(output).resolve()
     inventory = field_inventory(source)
     if inventory.empty or not inventory.available.all():
         raise FileNotFoundError('Для классификации и отслеживания нужны все поля COMSOL.')
@@ -126,27 +116,23 @@ def prepare_source_analysis(source, output, *, classification, tracking, degree=
                   signal_label=signal_label, idler_label=idler_label,
                   code={name:file_hash(package/name) for name in
                         ('mode_classification.py','modes.py','spatial_workflow.py')})
-    output.mkdir(parents=True, exist_ok=True)
-    marker = output/'analysis-cache.json'
-    with file_lock(output/'.analysis.lock'):
-        try:
-            cached = read_json(marker)
-            ready = cached['recipe'] == recipe and all(file_hash(output/name)==value
-                         for name,value in cached['files'].items())
-        except (OSError, ValueError, KeyError):
-            ready = False
-        if ready and not force:
-            settings = read_json(output/'settings.json')
-            spatial = restore_spatial(output, source, read_json(source/'config.json'), settings, degree)
-            classified = ClassificationReport(output/'classification', spatial.classification, ())
-            return classified, spatial, True
+    def restore():
+        settings = read_json(output/'settings.json')
+        spatial = restore_spatial(output, source, read_json(source/'config.json'), settings, degree)
+        classified = ClassificationReport(output/'classification', spatial.classification, ())
+        return classified, spatial
+
+    def build():
         classified = classify_run(source, output_dir=output/'classification', **classification)
         spatial = prepare_spatial_study(source, classified.table, degree=degree, tracking=tracking,
                                        signal_label=signal_label, idler_label=idler_label)
         spatial.branches.to_csv(output/'branches.csv', index=False)
         spatial.diagnostics.to_csv(output/'spatial_diagnostics.csv', index=False)
-        write_json(output/'settings.json', dict(identity=dict(tracking=tracking,
+        write_manifest(output/'settings.json', dict(identity=dict(tracking=tracking,
              signal_label=signal_label,idler_label=idler_label,modes=spatial.modes.to_dict(orient='records'))))
-        names=('classification/classification.csv','branches.csv','spatial_diagnostics.csv','settings.json')
-        write_json(marker, dict(recipe=recipe, files={name:file_hash(output/name) for name in names}))
-        return classified, spatial, False
+        return classified, spatial
+
+    files = ('classification/classification.csv', 'branches.csv', 'spatial_diagnostics.csv', 'settings.json')
+    (classified, spatial), reused = cache.resolve(output, recipe, files, build=build, restore=restore,
+                                                  force=force, allow_compute=allow_compute)
+    return classified, spatial, reused

@@ -5,11 +5,10 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from linbo3.artifacts import file_hash, read_json, save_arrays, write_json
-from linbo3.comsol_models.sbend.fields import Basis
+from linbo3.modal_projection import Basis, OutputModes
 from linbo3.comsol_models.sbend.mesh_audit import _item, tetrahedron_metrics
-from linbo3.comsol_models.sbend.outlet import OutputModes
 from linbo3.comsol_models.sbend.spatial import centerlines, poynting, transport
-from studies.sbend_coupler import ROOT, cases
+from linbo3.comsol_models.sbend.workflow import ROOT, cases
 
 
 class RadiusStudyTests(unittest.TestCase):

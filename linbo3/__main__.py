@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from .pipeline import run
+from .comsol_models import SingleWaveguide2D
 
 
 def main():
@@ -16,7 +16,7 @@ def main():
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     try:
-        run(args.config, stage=args.stage)
+        SingleWaveguide2D.run_config(args.config)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Ошибка: {error}\n")
 

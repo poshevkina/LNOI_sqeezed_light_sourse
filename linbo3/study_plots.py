@@ -7,6 +7,7 @@ from matplotlib.colors import to_rgb
 from matplotlib.lines import Line2D
 import numpy as np
 
+from .case_cache import SpectrumCache
 from .polynomial import DispersionStudy, width_label
 from .frequency import um_to_omega
 
@@ -129,8 +130,8 @@ class StudyPlots:
                               f"Степень {degree} | все моды, сравнение ширин", f"disp_degree_{degree}")
 
     def jsi_panel(self, ax, result):
-        with np.load(result["cache_path"], allow_pickle=False) as saved:
-            grid = saved["lmb_grid"]
+        with SpectrumCache.open_arrays(result["cache_path"]) as saved:
+            grid = saved["wavelength_nm"]
             if "plot_jsi" in saved:
                 grid = grid[saved["preview_indices"]]
                 image = saved["plot_jsi"]
@@ -183,9 +184,9 @@ class StudyPlots:
 
     def spectra_panel(self, ax, entries):
         for label, r in entries:
-            line, = ax.plot(r["lmb_grid"], r["S_s_norm"], lw=1.6,
+            line, = ax.plot(r["wavelength_nm"], r["S_s_norm"], lw=1.6,
                             label=f"{label}, s; K={r['K']:.3f}")
-            ax.plot(r["lmb_grid"], r["S_i_norm"], ls="--", lw=1.6,
+            ax.plot(r["wavelength_nm"], r["S_i_norm"], ls="--", lw=1.6,
                     color=line.get_color(), label=f"{label}, i")
         ax.set(xlabel=r"$\lambda$, нм", ylabel="Нормированный спектр", ylim=(0, 1.05))
         ax.grid(alpha=0.25)
@@ -235,3 +236,55 @@ class StudyPlots:
                 ax.legend()
             fig.suptitle(f"t={config.t_fs:g} фс | PUMP {label}")
             self.show_figure(fig, f"{config.tag}_summary_label_{number}")
+
+
+def plot_width_summary(path, spatial, pulses):
+    from .spatial_workflow import plot_spatial_k
+
+    fig, axes = plt.subplots((len(pulses) + 3) // 4, 4, figsize=(20, 5 * ((len(pulses) + 3) // 4)),
+                             squeeze=False, layout="constrained")
+    handles = {}
+    try:
+        for ax, (pulse, folder, audit) in zip(axes.flat, pulses):
+            plot_spatial_k(folder, spatial, hybridization=audit, ax=ax,
+                           title=f"t={pulse.t_fs:g} фс · DW=±{pulse.dw_half:.5g}")
+            for handle, label in zip(*ax.get_legend_handles_labels()):
+                handles.setdefault(label, handle)
+            ax.get_legend().remove()
+        for ax in list(axes.flat)[len(pulses):]:
+            ax.set_visible(False)
+        fig.legend(list(handles.values()), list(handles), loc="outside lower center", ncol=3)
+        fig.suptitle("Число Шмидта от ширины для разных длительностей")
+        fig.savefig(path, dpi=100)
+    finally:
+        plt.close(fig)
+
+
+def plot_duration_summary(table, path, *, figsize=(18, 10), dpi=70):
+    """Plot the combined summary without access to the COMSOL dataset."""
+    from .spatial_workflow import label_key
+    widths = sorted(table.width_um.unique())
+    labels = sorted(table.pump_label.unique(), key=label_key)
+    colors={label:plt.get_cmap('tab10')(i) for i,label in enumerate(labels)}
+    fig,axes=plt.subplots((len(widths)+2)//3,3,figsize=figsize,dpi=dpi,squeeze=False,layout='constrained')
+    handles={};durations=sorted(table.t_fs.unique())
+    try:
+        for ax,width in zip(axes.flat,widths):
+            for label in labels:
+                part=table.loc[table.width_um.eq(width)&table.pump_label.eq(label)].set_index('t_fs').reindex(durations)
+                if not part.K.notna().any():continue
+                ax.plot(durations,part.K,'o-',label=label,color=colors[label],lw=1.8,ms=5)
+                for column,color,size,legend,z in [
+                    ('any_hybrid','crimson',65,'Hybrid >10% в центре',5),
+                    ('pump_interval_hybrid','darkorange',28,'Накачка Hybrid в спектральном интервале',7)]:
+                    marked=part[column].eq(True)&part.K.notna()
+                    if marked.any():ax.scatter(part.index[marked],part.loc[marked,'K'],marker='D',color=color,s=size,label=legend,zorder=z)
+            ax.set(title=f'w = {width:g} мкм',xlabel='Длительность импульса, фс',ylabel='Число Шмидта K',xticks=durations)
+            ax.title.set_fontsize(15);ax.tick_params(labelsize=10);ax.grid(alpha=.25)
+            for h,label in zip(*ax.get_legend_handles_labels()):handles.setdefault(label,h)
+        for ax in list(axes.flat)[len(widths):]:ax.set_visible(False)
+        fig.legend(list(handles.values()),list(handles),loc='outside lower center',ncol=3,fontsize=12)
+        fig.suptitle('Число Шмидта от длительности импульса',fontsize=18)
+        fig.savefig(path,dpi=dpi)
+        return path
+    finally:plt.close(fig)

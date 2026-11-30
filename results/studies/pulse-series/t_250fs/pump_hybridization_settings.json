@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "pump_hybridization_settings",
+    "references": {}
+  },
   "version": 1,
   "identity": {
     "version": 2,

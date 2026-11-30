@@ -77,9 +77,9 @@ class SumFrequencyTests(unittest.TestCase):
                  patch('linbo3.pump_hybridization.read_cross_section',return_value=CrossSection(.5,.1,70)), \
                  patch('linbo3.pump_hybridization.load_pair',return_value=(None,raw)), \
                  patch('linbo3.pump_hybridization.track_modes',return_value=tracked) as track, \
-                 patch('linbo3.cached_spectra._cache_path',return_value=cache) as locate, \
+                 patch('linbo3.case_cache.SpectrumCache.sweep_path',return_value=cache) as locate, \
                  patch('linbo3.pump_hybridization._identity',return_value=identity):
-                np.savez(cache,w_grid=omega,IMatrix=narrow)
+                np.savez(cache,omega_rad_per_fs=omega,IMatrix=narrow)
                 report=audit_pump_hybridization(run,spatial,out,points=31)
                 self.assertFalse(report.cases.iloc[0].pump_interval_hybrid)
                 self.assertEqual(report.cases.iloc[0].checked_points,1)
@@ -88,7 +88,7 @@ class SumFrequencyTests(unittest.TestCase):
                 self.assertEqual(track.call_args.kwargs['anchor_solnums'],[4])
                 self.assertEqual(locate.call_args.args[5].t_fs,500)
                 validated_hybrid_flags(report,out,spatial)
-                np.savez(cache,w_grid=omega,IMatrix=np.ones((31,31)))
+                np.savez(cache,omega_rad_per_fs=omega,IMatrix=np.ones((31,31)))
                 with self.assertRaises(ValueError):validated_hybrid_flags(report,out,spatial)
                 broad=audit_pump_hybridization(run,spatial,out,points=31)
                 self.assertTrue(broad.cases.iloc[0].pump_interval_hybrid)
@@ -96,7 +96,7 @@ class SumFrequencyTests(unittest.TestCase):
                 self.assertEqual(broad.cases.iloc[0].checked_points,3)
                 self.assertEqual(broad.samples.solnum.tolist(),[9,4,8])
                 # A well-defined spectral interval can contain no COMSOL samples.
-                np.savez(cache,w_grid=omega+.02,IMatrix=narrow)
+                np.savez(cache,omega_rad_per_fs=omega+.02,IMatrix=narrow)
                 absent=audit_pump_hybridization(run,spatial,out,points=31)
                 self.assertEqual(absent.cases.iloc[0].status,'no_samples')
                 self.assertEqual(absent.cases.iloc[0].checked_points,0)

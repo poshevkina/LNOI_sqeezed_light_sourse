@@ -3,17 +3,33 @@
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
-from linbo3.comsol_models import CoupledWaveguides2D
+from linbo3.comsol_models import CoupledWaveguides2D, SBendCoupler3D, SingleWaveguide2D, StraightCoupler3D
 from linbo3.modes import ModalSolutions
 
 
 class CoupledModelCache(unittest.TestCase):
+    def test_public_models_release_open_model_on_error(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.mph"
+            source.touch()
+            for adapter in (SingleWaveguide2D, CoupledWaveguides2D, SBendCoupler3D, StraightCoupler3D):
+                with self.subTest(adapter=adapter.__name__), patch.dict(sys.modules, mph=Mock()):
+                    mph = sys.modules["mph"]
+                    client = mph.start.return_value
+                    with self.assertRaisesRegex(RuntimeError, "inspection"):
+                        with adapter(source, cores=3).open() as (_, model):
+                            self.assertIs(model, client.load.return_value)
+                            raise RuntimeError("inspection")
+                    mph.start.assert_called_once_with(cores=3)
+                    client.remove.assert_called_once_with(model)
+
     def test_read_only_plan_incremental_solve_and_lazy_fields(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

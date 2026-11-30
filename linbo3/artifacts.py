@@ -24,12 +24,26 @@ def file_hash(path):
 
 
 def read_json(path):
+    return read_artifact_document(path)[0]
+
+
+def read_artifact_document(path):
+    """Return the payload and the versioned reference metadata."""
     with Path(path).open(encoding="utf-8-sig") as file:
-        return json.load(file)
+        value = json.load(file)
+    metadata = value.pop("_artifact", None) if isinstance(value, dict) else None
+    if metadata is not None:
+        if not isinstance(metadata, dict) or metadata.get("schema_version") != 1:
+            raise ValueError(f"Unsupported artifact schema: {path}")
+    return value, metadata
 
 
 def relative_path(base, target):
-    return Path(os.path.relpath(target, base)).as_posix()
+    try:
+        return Path(os.path.relpath(target, base)).as_posix()
+    except ValueError:
+        # Windows cannot make a path relative across drive letters.
+        return Path(target).resolve().as_posix()
 
 
 @contextmanager
@@ -75,6 +89,21 @@ def atomic_path(path):
 def write_json(path, value):
     with atomic_path(path) as temporary:
         temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def artifact_document(path, value, *, kind=None, related=()):
+    """Add portable metadata while keeping the scientific recipe and its identity intact."""
+    path = Path(path)
+    references = {}
+    for target in related:
+        target = Path(target)
+        references[relative_path(path.parent, target)] = file_hash(target) if target.is_file() else None
+    metadata = dict(schema_version=1, kind=kind or path.stem, references=references)
+    return {"_artifact": metadata, **value}
+
+
+def write_manifest(path, value, *, kind=None, related=()):
+    write_json(path, artifact_document(path, value, kind=kind, related=related))
 
 
 def save_arrays(path, payload):

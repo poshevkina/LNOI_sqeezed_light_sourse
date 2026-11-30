@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 import numpy as np
 import pandas as pd
-from linbo3.pulse_series import (default_windows,pulse_config,pulse_directory,
+from legacy.pulse_series import (default_windows,pulse_config,pulse_directory,
     run_pulse_series,pulse_saved_is_current,render_pulse_figures,plot_pulse_k)
 from linbo3.mode_classification import CrossSection
 from linbo3.spatial_workflow import prepare_spatial_study,spatial_directory
@@ -38,7 +38,7 @@ class PulseSeriesTests(unittest.TestCase):
                 self.assertTrue(pulse_saved_is_current(run,spatial,pulse_config(t,dw,17)))
                 settings=json.loads((results[t]/'settings.json').read_text())
                 self.assertEqual(settings['pulse']['t_fs'],t)
-            with patch('linbo3.sweep._compute_case',side_effect=AssertionError('Unexpected recalculation')), \
+            with patch('linbo3.sweep.calculate_spectrum',side_effect=AssertionError('Unexpected recalculation')), \
                  patch('linbo3.spdc.calculate_spectrum',side_effect=AssertionError('Unexpected solver')), \
                  patch('linbo3.pump_hybridization.track_modes',side_effect=AssertionError('Unexpected audit recalculation')), \
                  patch('matplotlib.pyplot.show'):

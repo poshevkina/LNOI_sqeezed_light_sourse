@@ -1,4 +1,11 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "config",
+    "references": {
+      "../../../linbo3/comsol_models/coupled/coupled_waveguides_2d_clean.mph": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38"
+    }
+  },
   "width_um": 0.5,
   "wavelength_um": 1.55,
   "gaps_um": [

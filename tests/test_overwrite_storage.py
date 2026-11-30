@@ -4,14 +4,13 @@ from unittest.mock import patch
 import numpy as np
 from test_scientific_workflow import modal_fixture,write_saved_run
 from test_spatial_workflow import classification_table
-from linbo3.pipeline import run
-from linbo3.storage import set_profile,analysis_root,remove_owned
+from linbo3.comsol_models import SingleWaveguide2D
+from linbo3.storage import remove_owned
 from linbo3.spatial_workflow import prepare_spatial_study,run_spatial_study
 
 class OverwriteStorage(unittest.TestCase):
- def tearDown(self):set_profile('main')
  def test_comsol_runs_preserve_history_and_reuse_pairs(self):
-  from linbo3.comsol import MATERIAL_TABLES
+  from linbo3.comsol_models.single.solver import MATERIAL_TABLES
   from linbo3.saved_modes import load_pair
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp);(root/'model.mph').write_bytes(b'model')
@@ -23,10 +22,10 @@ class OverwriteStorage(unittest.TestCase):
    def solve(model,wavelengths,**kw):
     kw['log'].write_text('complete');return modal_fixture('PUMP' if wavelengths[0]<1 else 'IS')
    with patch('linbo3.comsol_models.single.model.solve_modal_fields',side_effect=solve) as solver:
-    path.write_text(json.dumps(cfg));first=run(path,stage='comsol');self.assertEqual(solver.call_count,4)
-    self.assertEqual(run(path,stage='comsol'),first);self.assertEqual(solver.call_count,4)
+    path.write_text(json.dumps(cfg));first=SingleWaveguide2D.run_config(path);self.assertEqual(solver.call_count,4)
+    self.assertEqual(SingleWaveguide2D.run_config(path),first);self.assertEqual(solver.call_count,4)
     cfg['widths_um']=[.5,.7,.9];path.write_text(json.dumps(cfg))
-    second=run(path,stage='comsol');self.assertEqual(solver.call_count,6)
+    second=SingleWaveguide2D.run_config(path);self.assertEqual(solver.call_count,6)
     self.assertNotEqual(first,second)
     self.assertTrue((first/'w_0.5'/'PUMP_raw.csv').is_file())
     self.assertEqual(len(list((root/'field_maps').glob('*/field.npz'))),6)
@@ -38,7 +37,7 @@ class OverwriteStorage(unittest.TestCase):
     _,raw=load_pair(second/'w_0.5','PUMP',a['wavelengths_um'])
     self.assertEqual(raw.field.shape,(27,3,4))
     (root/'n_SiO2.txt').write_text('new material')
-    third=run(path,stage='comsol');self.assertEqual(solver.call_count,12)
+    third=SingleWaveguide2D.run_config(path);self.assertEqual(solver.call_count,12)
     self.assertNotEqual(second,third)
     self.assertTrue((second/'status.json').is_file())
  def test_python_new_grid_replaces_old_and_profiles_are_isolated(self):
@@ -50,7 +49,7 @@ class OverwriteStorage(unittest.TestCase):
     same=run_spatial_study(raw,spatial,19);self.assertEqual(same,output)
     self.assertEqual(len(list((output/'cache').glob('*.npz'))),4)
     self.assertTrue(all(not p.exists() for p in old))
-    set_profile('comparison');other=run_spatial_study(raw,spatial,17)
+    other=run_spatial_study(raw,spatial,17,profile='comparison')
     self.assertNotEqual(other,output);self.assertEqual(len(list((output/'cache').glob('*.npz'))),4)
  def test_deletion_is_confined_to_owner(self):
   with tempfile.TemporaryDirectory() as tmp:

@@ -6,6 +6,8 @@
 /archive/
 __pycache__/
 *.py[cod]
+*.egg-info/
+/.artifact-migration/
 .ipynb_checkpoints/
 .venv/
 venv/
@@ -37,6 +39,8 @@ Thumbs.db
 /linbo3/comsol_models/coupler_3d/lnoi_coupler_3d_ports.mph
 /linbo3/comsol_models/coupler_3d/lnoi_coupler_3d.mph
 /linbo3/comsol_models/sbend/desktop/local/
+/linbo3/comsol_models/sbend/desktop/r25-quasi-te-left.mph
+/linbo3/comsol_models/sbend/desktop/r25-quasi-tm-left.mph
 
 # Maintenance quarantine.
 /results/.quarantine/

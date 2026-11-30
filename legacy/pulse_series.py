@@ -1,17 +1,19 @@
-from .storage import analysis_root, remove_owned
-"""Cached pulse-duration sweeps using the same spatial branches and hybrid audit."""
+"""Local report layout retained for the historical pulse-series notebook."""
+
+from linbo3.case_cache import SpectrumCache
+from linbo3.storage import analysis_root, remove_owned
 from dataclasses import asdict
 from pathlib import Path
 import json
 import numpy as np
 import pandas as pd
 
-from .sweep import PulseConfig,run_sweep
-from .spatial_workflow import (_identity,spatial_directory,spatial_saved_is_current,
+from linbo3.sweep import PulseConfig,run_sweep
+from linbo3.spatial_workflow import (_identity,spatial_directory,spatial_saved_is_current,
     plot_spatial_jsi,plot_spatial_k)
-from .cached_spectra import cached_case
-from .pump_hybridization import (PumpHybridizationAudit,audit_pump_hybridization,validated_hybrid_flags)
-from .marginal_spectra import plot_marginal_spectra
+from linbo3.pump_hybridization import (PumpHybridizationAudit,audit_pump_hybridization,validated_hybrid_flags)
+from linbo3.marginal_spectra import plot_marginal_spectra
+from linbo3.study_plots import plot_duration_summary
 
 
 def default_windows():
@@ -29,14 +31,14 @@ def pulse_config(t_fs,dw,points):
     return PulseConfig(int(t) if t.is_integer() else t,float(dw),int(points))
 
 
-def pulse_directory(run_dir,spatial,pulse):
+def pulse_directory(run_dir,spatial,pulse, *, profile="main"):
     if pulse.t_fs==2000 and pulse.dw_half==.0025:
-        return spatial_directory(run_dir,pulse.n_points,spatial.study.degrees[0])
-    return analysis_root(run_dir)/'pulses'/f't_{pulse.t_fs:g}fs'
+        return spatial_directory(run_dir,pulse.n_points,spatial.study.degrees[0], profile=profile)
+    return analysis_root(run_dir, profile=profile)/'pulses'/f't_{pulse.t_fs:g}fs'
 
 
-def pulse_saved_is_current(run_dir,spatial,pulse,output=None):
-    output=Path(output) if output is not None else pulse_directory(run_dir,spatial,pulse)
+def pulse_saved_is_current(run_dir,spatial,pulse,output=None, *, profile="main"):
+    output=Path(output) if output is not None else pulse_directory(run_dir,spatial,pulse, profile=profile)
     if not spatial_saved_is_current(run_dir,spatial,pulse.n_points,allow_cached_subset=True,output_dir=output):return False
     try:
         summary=pd.read_csv(output/'summary.csv',float_precision='round_trip')
@@ -46,7 +48,7 @@ def pulse_saved_is_current(run_dir,spatial,pulse,output=None):
                 row=summary.loc[summary.width_um.eq(width)&summary.pump_label.eq(label)]
                 if (len(row)!=1 or float(row.iloc[0].t_fs)!=pulse.t_fs
                         or float(row.iloc[0].DW)!=pulse.dw_half or int(row.iloc[0].N_POINTS)!=pulse.n_points):return False
-                cached_case(output/'cache',spatial,width,label,summary,manifest,pulse.n_points)
+                SpectrumCache.reported_case(output/'cache',spatial,width,label,summary,manifest,pulse.n_points)
     except (OSError,ValueError,KeyError):return False
     return True
 
@@ -72,7 +74,7 @@ def ensure_hybridization(run_dir,spatial,output,pulse,*,fraction=.99,mixing_limi
 
 
 def run_pulse_series(run_dir,spatial,windows=None,*,points=1501,fraction=.99,mixing_limit=.1,
-                     calculate=True,progress=True,write_index=True):
+                     calculate=True,progress=True,write_index=True, profile="main"):
     """Store spectral summaries, K and field audit, but do not render/display any figures.
 
     Existing per-case numerical caches are reusable after interruption; summary and
@@ -85,8 +87,8 @@ def run_pulse_series(run_dir,spatial,windows=None,*,points=1501,fraction=.99,mix
     manifest=json.loads((run_dir/'config.json').read_text(encoding='utf-8-sig'))
     outputs={};all_rows=[]
     for pulse in pulses:
-        output=pulse_directory(run_dir,spatial,pulse)
-        current=pulse_saved_is_current(run_dir,spatial,pulse,output)
+        output=pulse_directory(run_dir,spatial,pulse, profile=profile)
+        current=pulse_saved_is_current(run_dir,spatial,pulse,output, profile=profile)
         if not current and not calculate:
             raise FileNotFoundError(f'Нет актуального расчёта t={pulse.t_fs:g} фс, DW=±{pulse.dw_half:g}; установи RUN_PULSE_SERIES=True')
         if progress:print(f'\nt={pulse.t_fs:g} фс | DW=±{pulse.dw_half:.7g} рад/фс'+(' | готовый кэш' if current else ''),flush=True)
@@ -113,11 +115,11 @@ def run_pulse_series(run_dir,spatial,windows=None,*,points=1501,fraction=.99,mix
             print(f'Случаев: {len(report.cases)}; гибридных: {int(report.cases.pump_interval_hybrid.sum())}; '
                 f'проверенных точек COMSOL: {report.cases.checked_points.min()}–{report.cases.checked_points.max()}.',flush=True)
     if write_index:
-        destination=analysis_root(run_dir)/'pulses'
+        destination=analysis_root(run_dir, profile=profile)/'pulses'
         destination.mkdir(parents=True,exist_ok=True)
         pd.concat(all_rows,ignore_index=True).to_csv(destination/'summary_all.csv',index=False,encoding='utf-8-sig')
     if calculate:
-        folder=analysis_root(run_dir)/'pulses'
+        folder=analysis_root(run_dir, profile=profile)/'pulses'
         keep={f't_{p.t_fs:g}fs' for p in pulses if p.t_fs!=2000 or p.dw_half!=.0025}
         if folder.exists():
             for path in folder.glob('t_*fs'):
@@ -125,19 +127,19 @@ def run_pulse_series(run_dir,spatial,windows=None,*,points=1501,fraction=.99,mix
     return outputs
 
 
-def plot_pulse_k(run_dir,spatial,t_fs,dw,*,points=1501,figsize=(7.2,6),dpi=150):
-    pulse=pulse_config(t_fs,dw,points);output=pulse_directory(run_dir,spatial,pulse)
-    if not pulse_saved_is_current(run_dir,spatial,pulse,output):raise FileNotFoundError('Сначала выполни расчёт этой длительности в разделе 7')
+def plot_pulse_k(run_dir,spatial,t_fs,dw,*,points=1501,figsize=(7.2,6),dpi=150, profile="main"):
+    pulse=pulse_config(t_fs,dw,points);output=pulse_directory(run_dir,spatial,pulse, profile=profile)
+    if not pulse_saved_is_current(run_dir,spatial,pulse,output, profile=profile):raise FileNotFoundError('Сначала выполни расчёт этой длительности в разделе 7')
     report=load_hybridization(output,spatial)
     plot_spatial_k(output,spatial=spatial,figsize=figsize,dpi=dpi,hybridization=report,
         title=f'Число Шмидта · t={pulse.t_fs:g} фс\nDW=±{pulse.dw_half:.5g} рад/фс')
     return output/'schmidt_number_vs_width.png'
 
 
-def render_pulse_figures(run_dir,spatial,t_fs,dw,*,points=1501,jsi=True,spectra=True,dpi=150):
+def render_pulse_figures(run_dir,spatial,t_fs,dw,*,points=1501,jsi=True,spectra=True,dpi=150, profile="main"):
     """Read existing full arrays only. Never start calculate_spectrum/run_sweep."""
-    pulse=pulse_config(t_fs,dw,points);output=pulse_directory(run_dir,spatial,pulse)
-    if not pulse_saved_is_current(run_dir,spatial,pulse,output):
+    pulse=pulse_config(t_fs,dw,points);output=pulse_directory(run_dir,spatial,pulse, profile=profile)
+    if not pulse_saved_is_current(run_dir,spatial,pulse,output, profile=profile):
         raise FileNotFoundError(f'Нет готовых JSI для {pulse.t_fs:g} фс: сначала выполни раздел 7')
     load_hybridization(output,spatial)
     title=f't={pulse.t_fs:g} фс · DW=±{pulse.dw_half:.5g} рад/фс'
@@ -147,7 +149,7 @@ def render_pulse_figures(run_dir,spatial,t_fs,dw,*,points=1501,jsi=True,spectra=
     return tuple(figures)
 
 
-def plot_pulse_k_grid(run_dir,spatial,windows,*,points=1501,figsize=(24,11),dpi=70):
+def plot_pulse_k_grid(run_dir,spatial,windows,*,points=1501,figsize=(24,11),dpi=70, profile="main"):
     """One figure, four columns; reuse the same curves and hybrid markers."""
     from matplotlib import pyplot as plt
     if not windows:raise ValueError('Нет длительностей')
@@ -156,8 +158,8 @@ def plot_pulse_k_grid(run_dir,spatial,windows,*,points=1501,figsize=(24,11),dpi=
     handles={}
     try:
         for ax,(duration,dw) in zip(axes.flat,windows.items()):
-            pulse=pulse_config(duration,dw,points);output=pulse_directory(run_dir,spatial,pulse)
-            if not pulse_saved_is_current(run_dir,spatial,pulse):raise FileNotFoundError(f'Нет расчёта {duration} фс')
+            pulse=pulse_config(duration,dw,points);output=pulse_directory(run_dir,spatial,pulse, profile=profile)
+            if not pulse_saved_is_current(run_dir,spatial,pulse, profile=profile):raise FileNotFoundError(f'Нет расчёта {duration} фс')
             report=load_hybridization(output,spatial)
             plot_spatial_k(output,spatial=spatial,hybridization=report,ax=ax,
                 title=f't={duration:g} фс · DW=±{dw:.5g}')
@@ -168,7 +170,7 @@ def plot_pulse_k_grid(run_dir,spatial,windows,*,points=1501,figsize=(24,11),dpi=
         for ax in list(axes.flat)[len(windows):]:ax.set_visible(False)
         fig.legend(list(handles.values()),list(handles),loc='outside lower center',ncol=3,fontsize=12)
         fig.suptitle('Число Шмидта от ширины для разных длительностей',fontsize=18)
-        destination=analysis_root(run_dir)/'pulses'
+        destination=analysis_root(run_dir, profile=profile)/'pulses'
         destination.mkdir(exist_ok=True,parents=True)
         path=destination/'K_overview.png'
         fig.savefig(path,dpi=dpi);plt.show()
@@ -176,50 +178,19 @@ def plot_pulse_k_grid(run_dir,spatial,windows,*,points=1501,figsize=(24,11),dpi=
     finally:plt.close(fig)
 
 
-def plot_k_duration_by_width(run_dir,spatial,windows,*,points=1501,figsize=(18,10),dpi=70):
+def plot_k_duration_by_width(run_dir,spatial,windows,*,points=1501,figsize=(18,10),dpi=70, profile="main"):
     """K versus duration, three columns, physical mode labels and both flags."""
     if not windows:raise ValueError('Нет длительностей')
     frames=[]
     for duration,dw in sorted(windows.items()):
-        pulse=pulse_config(duration,dw,points);folder=pulse_directory(run_dir,spatial,pulse)
-        if not pulse_saved_is_current(run_dir,spatial,pulse):raise FileNotFoundError(f'Нет расчёта {duration} фс')
+        pulse=pulse_config(duration,dw,points);folder=pulse_directory(run_dir,spatial,pulse, profile=profile)
+        if not pulse_saved_is_current(run_dir,spatial,pulse, profile=profile):raise FileNotFoundError(f'Нет расчёта {duration} фс')
         flags=load_hybridization(folder,spatial).cases
         frame=pd.read_csv(folder/'summary.csv',float_precision='round_trip')
         frame=frame.merge(flags[['width_um','pump_label','pump_interval_hybrid']],
             on=['width_um','pump_label'],validate='one_to_one')
         frames.append(frame)
-    folder = analysis_root(run_dir) / 'pulses'
+    folder = analysis_root(run_dir, profile=profile) / 'pulses'
     folder.mkdir(exist_ok=True, parents=True)
     return plot_duration_summary(pd.concat(frames, ignore_index=True), folder / 'K_vs_duration.png',
                                  figsize=figsize, dpi=dpi)
-
-
-def plot_duration_summary(table, path, *, figsize=(18, 10), dpi=70):
-    """Plot the combined summary without access to the COMSOL dataset."""
-    from matplotlib import pyplot as plt
-    from .spatial_workflow import label_key
-    widths = sorted(table.width_um.unique())
-    labels = sorted(table.pump_label.unique(), key=label_key)
-    colors={label:plt.get_cmap('tab10')(i) for i,label in enumerate(labels)}
-    fig,axes=plt.subplots((len(widths)+2)//3,3,figsize=figsize,dpi=dpi,squeeze=False,layout='constrained')
-    handles={};durations=sorted(table.t_fs.unique())
-    try:
-        for ax,width in zip(axes.flat,widths):
-            for label in labels:
-                part=table.loc[table.width_um.eq(width)&table.pump_label.eq(label)].set_index('t_fs').reindex(durations)
-                if not part.K.notna().any():continue
-                ax.plot(durations,part.K,'o-',label=label,color=colors[label],lw=1.8,ms=5)
-                for column,color,size,legend,z in [
-                    ('any_hybrid','crimson',65,'Hybrid >10% в центре',5),
-                    ('pump_interval_hybrid','darkorange',28,'Накачка Hybrid в спектральном интервале',7)]:
-                    marked=part[column].eq(True)&part.K.notna()
-                    if marked.any():ax.scatter(part.index[marked],part.loc[marked,'K'],marker='D',color=color,s=size,label=legend,zorder=z)
-            ax.set(title=f'w = {width:g} мкм',xlabel='Длительность импульса, фс',ylabel='Число Шмидта K',xticks=durations)
-            ax.title.set_fontsize(15);ax.tick_params(labelsize=10);ax.grid(alpha=.25)
-            for h,label in zip(*ax.get_legend_handles_labels()):handles.setdefault(label,h)
-        for ax in list(axes.flat)[len(widths):]:ax.set_visible(False)
-        fig.legend(list(handles.values()),list(handles),loc='outside lower center',ncol=3,fontsize=12)
-        fig.suptitle('Число Шмидта от длительности импульса',fontsize=18)
-        fig.savefig(path,dpi=dpi)
-        return path
-    finally:plt.close(fig)

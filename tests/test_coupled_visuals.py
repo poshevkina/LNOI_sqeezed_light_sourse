@@ -22,7 +22,7 @@ class SignedFieldTests(unittest.TestCase):
         np.testing.assert_allclose(y[[0,2,3]],[6.,12.,7.])
 
     def test_scalar_parity_is_measured_from_the_component(self):
-        from linbo3.comsol_models.coupled.plots import component_parity
+        from linbo3.comsol_models.coupled.analysis import component_parity
         field = np.zeros((3,2,3),dtype=complex)
         field[0] = [[1,2,1],[.3,.4,.3]]
         field[1] = [[1,0,-1],[.3,0,-.3]]

@@ -14,8 +14,8 @@ import numpy as np
 
 from linbo3.__main__ import main
 from linbo3.artifacts import file_hash, file_lock, read_json, write_json
-from linbo3.comsol import MATERIAL_TABLES
-from linbo3.pipeline import run
+from linbo3.comsol_models.single.solver import MATERIAL_TABLES
+from linbo3.comsol_models import SingleWaveguide2D
 from linbo3.saved_modes import inspect_modes, load_pair
 from test_scientific_workflow import modal_fixture
 
@@ -62,7 +62,7 @@ class ComsolPipeline(unittest.TestCase):
         self.assertEqual(self.solver.call_count, 2)
 
     def test_corrupted_field_is_diagnosed_and_only_its_pair_is_repaired(self):
-        run_dir = run(self.config)
+        run_dir = SingleWaveguide2D.run_config(self.config)
         width_dir = run_dir / "w_0.5"
         reference = read_json(width_dir / "PUMP_field.json")
         field = width_dir / reference["npz"]
@@ -80,19 +80,19 @@ class ComsolPipeline(unittest.TestCase):
         self.assertEqual(pump.analysis_state, "invalid_export")
         self.assertIn("SHA-256", pump.message)
         self.assertEqual(self.solver.call_count, 2)
-        self.assertEqual(run(self.config), run_dir)
+        self.assertEqual(SingleWaveguide2D.run_config(self.config), run_dir)
         self.assertEqual(self.solver.call_count, 3)
         self.assertEqual(file_hash(field), read_json(width_dir / "PUMP_field.json")["field_sha256"])
 
     def test_resume_rebuilds_csv_from_committed_map(self):
         with patch("linbo3.comsol_models.cache._save_raw_csv", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
-                run(self.config)
+                SingleWaveguide2D.run_config(self.config)
         run_dir = next((self.root / "results" / "comsol").iterdir())
         self.assertEqual(read_json(run_dir / "status.json")["state"], "interrupted")
         self.assertFalse((run_dir / "w_0.5" / "PUMP_raw.csv").exists())
         self.assertEqual(self.solver.call_count, 1)
-        self.assertEqual(run(self.config), run_dir)
+        self.assertEqual(SingleWaveguide2D.run_config(self.config), run_dir)
         self.assertTrue((run_dir / "w_0.5" / "PUMP_raw.csv").is_file())
         self.assertEqual(read_json(run_dir / "status.json")["state"], "complete")
         self.assertEqual(self.solver.call_count, 2)
@@ -118,17 +118,17 @@ class ComsolPipeline(unittest.TestCase):
 
         self.solver.side_effect = solve
         with (
-            patch("linbo3.comsol_jobs.file_lock", side_effect=observe_lock),
+            patch("linbo3.comsol_models.cache.file_lock", side_effect=observe_lock),
             patch("linbo3.comsol_models.cache.file_lock", side_effect=observe_lock),
             ThreadPoolExecutor(1) as first_pool,
             ThreadPoolExecutor(1, thread_name_prefix="other-run") as other_pool,
         ):
-            first = first_pool.submit(run, self.config)
+            first = first_pool.submit(SingleWaveguide2D.run_config, self.config)
             try:
                 self.assertTrue(started.wait(10))
                 with self.assertRaisesRegex(RuntimeError, "уже запущен"):
-                    run(self.config)
-                second = other_pool.submit(run, other)
+                    SingleWaveguide2D.run_config(self.config)
+                second = other_pool.submit(SingleWaveguide2D.run_config, other)
                 self.assertTrue(waiting.wait(10))
                 self.assertEqual(self.solver.call_count, 1)
             finally:

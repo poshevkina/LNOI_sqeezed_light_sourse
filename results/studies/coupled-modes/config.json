@@ -1,0 +1,39 @@
+{
+  "width_um": 0.5,
+  "wavelength_um": 1.55,
+  "gaps_um": [
+    0.6,
+    0.8,
+    1.0,
+    1.2,
+    1.4,
+    1.6,
+    1.8,
+    2.0,
+    2.2,
+    2.4,
+    2.6,
+    2.8,
+    3.0
+  ],
+  "shifts": [
+    2.15,
+    2.05
+  ],
+  "mode_count": 8,
+  "field_grid": [
+    241,
+    201
+  ],
+  "model": "../../../linbo3/comsol_models/coupled/coupled_waveguides_2d_clean.mph",
+  "refined_mesh_scale": 0.7,
+  "polarization_limit": 0.9,
+  "imag_limit": 1e-06,
+  "ridge_limit": 0.08,
+  "parity_limit": 0.9,
+  "overlap_limit": 0.85,
+  "input_runs": {
+    "2.15": "../../comsol/coupled-waveguides-2d/w0.5_g0.6-3um__a4a6560ffd48dfb1",
+    "2.05": "../../comsol/coupled-waveguides-2d/w0.5_g0.6-3um__6d4e7d567a0d4f7a"
+  }
+}

@@ -1,0 +1,3 @@
+check,reference,case_id,max_power_difference_w,max_aligned_amplitude_difference
+mirror,reference-quasi-te-left-6668c5a1e7c32408,reference-mirror-quasi-te-right-d79fc0a67501cddd,0.0020698277205128957,0.0017619363468461611
+refined,reference-quasi-te-left-6668c5a1e7c32408,reference-refined-quasi-te-left-c6ce676fcfc09ad3,0.000800050824355858,0.0023311105223482436

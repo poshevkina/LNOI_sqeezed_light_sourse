@@ -1,0 +1,2 @@
+left_in,cross_out,power_in_w,power_out_w,power_drift,layers,elements,dof,elapsed_s,gap_um,family,requested,cache
+0.977219334692124,0.9433404447454278,1.0047266845263856,1.0770916916387883,0.07202456969331372,16,38272,1309120,721.9986704000039,0.8,quasi-TM,True,../../../field_maps/coupler3d_g0.8_quasi-TM_16layers__cef094516e68da4a

@@ -27,29 +27,19 @@ Thumbs.db
 # COMSOL and study runtime locks.
 /results/**/*.lock
 
-# Local COMSOL snapshots saved inside results, including earlier S-bend runs.
+# Local COMSOL snapshots and field arrays. Reports and run metadata can be committed.
 /results/**/*.mph
+/results/comsol/**/*.npz
+/results/verification/**/*.npz
 
-# Derived COMSOL template and local equivalence runs.
+# Local COMSOL models, derived templates and custom Desktop exports.
 /linbo3/comsol_models/coupled/coupled_waveguides_2d_clean.mph
-/results/verification/coupled_clean/
 /linbo3/comsol_models/coupler_3d/lnoi_coupler_3d_ports.mph
-
-# Local source models and generated coupler reports.
 /linbo3/comsol_models/coupler_3d/lnoi_coupler_3d.mph
-/results/comsol/coupled-waveguides-2d/
-/results/studies/coupled-modes/
-/results/studies/coupler-3d*/
-
-# S-bend numerical cache, generated reports and custom Desktop exports.
-/results/comsol/sbend/
-/results/studies/sbend/
-/results/studies/sbend-radii/
 /linbo3/comsol_models/sbend/desktop/local/
 
-# Maintenance quarantine and derived source analysis
+# Maintenance quarantine.
 /results/.quarantine/
-/results/comsol/**/analysis/source-notebook/
 
 # Local scratch and handoff files.
 /.comsol_tmp/

@@ -1,0 +1,6 @@
+{
+  "gap_um": 0.8,
+  "requested_layers": 16,
+  "source_2d": "../coupled-modes",
+  "model": "../../../linbo3/comsol_models/coupler_3d/lnoi_coupler_3d_ports.mph"
+}

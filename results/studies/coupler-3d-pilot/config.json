@@ -1,0 +1,12 @@
+{
+  "model": "../../../linbo3/comsol_models/coupler_3d/lnoi_coupler_3d_ports.mph",
+  "source_2d": "../coupled-modes",
+  "gaps_um": [
+    0.8
+  ],
+  "width_um": 0.5,
+  "wavelength_um": 1.55,
+  "length_um": 200,
+  "mesh_delta_limit": 0.02,
+  "input_left_limit": 0.95
+}

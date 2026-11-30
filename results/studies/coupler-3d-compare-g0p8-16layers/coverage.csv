@@ -1,0 +1,7 @@
+family,layers,requested,coverage
+quasi-TE,7,False,five_slices
+quasi-TE,14,False,five_slices
+quasi-TE,16,True,sampled_volume
+quasi-TM,7,False,missing
+quasi-TM,14,False,missing
+quasi-TM,16,True,sampled_volume

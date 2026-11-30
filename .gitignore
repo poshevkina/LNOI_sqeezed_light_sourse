@@ -24,8 +24,8 @@ Thumbs.db
 /results/studies/.previous-*/
 /results/studies/.lock-*
 
-# COMSOL run locks.
-/results/comsol/**/.run.lock
+# COMSOL and study runtime locks.
+/results/**/*.lock
 
 # Local COMSOL snapshots saved inside results, including earlier S-bend runs.
 /results/**/*.mph
@@ -48,13 +48,10 @@ Thumbs.db
 /linbo3/comsol_models/sbend/desktop/local/
 
 # Maintenance quarantine and derived source analysis
-/results/.maintenance.lock
 /results/.quarantine/
 /results/comsol/**/analysis/source-notebook/
 
-# Generated data excluded from publication
-/results/*
-!/results/README.md
+# Local scratch and handoff files.
 /.comsol_tmp/
 /cache-plan.json
 /from Nastya to CODEX/

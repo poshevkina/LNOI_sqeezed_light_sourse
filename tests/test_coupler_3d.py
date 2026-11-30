@@ -9,8 +9,8 @@ import numpy as np
 from scipy.linalg import eigh
 
 from linbo3.artifacts import file_hash, save_arrays, write_json
-from linbo3.comsol_models.coupler_3d.cache import CouplerCase
-from linbo3.comsol_models.coupler_3d.inputs import flux_basis
+from legacy.coupler_3d.cache import CouplerCase
+from legacy.coupler_3d.inputs import flux_basis
 from linbo3.comsol_models.coupler_3d.solver import _extract
 from studies.coupler_3d import case_metrics
 
@@ -75,8 +75,8 @@ class CouplerPowerTests(unittest.TestCase):
             fields = {"power_w": np.array([0.9]), "electric_squared_volume": np.ones((3, 2, 2)),
                       "longitudinal_flux_w_m2": np.ones((3, 2, 2)), "x_um": np.arange(2),
                       "y_um": np.arange(2)}
-            with patch("linbo3.comsol_models.coupler_3d.cache.MAP_SHAPE", (2, 2)), patch(
-                "linbo3.comsol_models.coupler_3d.cache.solve_case", return_value=fields,
+            with patch("legacy.coupler_3d.cache.MAP_SHAPE", (2, 2)), patch(
+                "legacy.coupler_3d.cache.solve_case", return_value=fields,
             ) as solve:
                 case.run(solve=True)
                 solve.assert_not_called()

@@ -13,6 +13,7 @@ from ..paths import material_directory
 
 
 MODEL_DIR = Path(__file__).resolve().parent
+SOURCE_PATH = MODEL_DIR / "coupled_waveguides_2d_original.mph"
 TEMPLATE_NAME = "coupled_waveguides_2d_clean.mph"
 MODEL_PATH = MODEL_DIR / TEMPLATE_NAME
 PROFILE = "coupled-waveguides-2d"

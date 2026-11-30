@@ -1,16 +1,11 @@
 """COMSOL configuration and sectional flux extraction for the straight coupler."""
 
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from time import monotonic
 
 import numpy as np
 
-from ...comsol_session import open_model, solve_study
 from ..paths import MATERIALS_DIR
-from ..coupled.analysis import ridge_polygons
-from ...mode_classification import read_cross_section
-from .template import PORTS
+from .ports import PORTS
 
 
 SILICA = MATERIALS_DIR / "n_SiO2.txt"
@@ -39,60 +34,6 @@ def _planes(geometry, physics):
         raise ValueError(f"Неверные координаты входа и выхода: {planes}")
     return planes[0], planes[2]
 
-
-
-def _check_ridge_vertices(geometry, shape, excitation, planes):
-    vertices = np.asarray(geometry.getVertexCoord()).T
-    corners = np.concatenate(ridge_polygons(shape, excitation.width_um, excitation.gap_um)) * 1e-6
-    for plane in planes:
-        transverse = vertices[np.isclose(vertices[:, 2], plane, atol=1e-10, rtol=0), :2]
-        distances = np.linalg.norm(transverse[:, None, :] - corners[None, :, :], axis=2)
-        if np.max(distances.min(axis=0)) > 1e-9:
-            raise ValueError("Контуры сердечников 2D и 3D не совпадают на торце")
-
-
-def _port_fields(component, excitation, folder):
-    xv, yv = np.meshgrid(excitation.x_m, excitation.y_m, indexing="xy")
-    for index, electric in enumerate(excitation.electric, 1):
-        names = [f"linE{index}{axis}{part}" for axis in "xyz" for part in ("r", "i")]
-        columns = np.column_stack([xv.ravel(), yv.ravel()] + [
-            part.ravel() for axis in electric for part in (axis.real, axis.imag)
-        ])
-        data = folder / f"mode{index}.txt"
-        np.savetxt(data, columns, fmt="%.14e")
-        interp = component.func().create(f"linbo3_mode{index}", "Interpolation")
-        interp.set("source", "file")
-        interp.set("filename", str(data.resolve()))
-        interp.set("struct", "spreadsheet")
-        interp.set("nargs", "2")
-        interp.set("funcs", [[name, str(i)] for i, name in enumerate(names, 1)])
-        interp.set("argunit", ["m", "m"])
-        interp.set("fununit", ["V/m"] * len(names))
-        interp.set("extrap", "const")
-
-
-def _set_ports(model, component, excitation, inlet, outlet, weights):
-    direction = int(np.sign(outlet-inlet))
-    physics = component.physics("ewbe")
-    waves = physics.prop("WaveVector")
-    for i, beta in enumerate(excitation.beta, 1):
-        model.parameter(f"k0mode{i}", f"{beta:.16g}[1/m]")
-        waves.set(f"k{i}", ["0", "0", f"{direction}*k0mode{i}"])
-
-    for port_index, tag in enumerate(PORTS):
-        i = port_index % 2
-        incoming = port_index < 2
-        outward_direction = -direction if incoming else direction
-        sign = "+" if outward_direction > 0 else "-"
-        expressions = [f"linE{i+1}{axis}r(x,y){sign}i*linE{i+1}{axis}i(x,y)" for axis in "xyz"]
-        port = physics.feature(tag)
-        port.set("E0", expressions)
-        # The fixed propagation constant is a positive magnitude for either outward normal.
-        port.set("beta", f"k0mode{i+1}")
-        if incoming:
-            port.set("Pin", f"{abs(weights[i])**2:.16g}[W]")
-            port.set("Thetap", f"{np.angle(weights[i]):.16g}[rad]")
-    return direction
 
 
 def _data(java, solution, expression):
@@ -143,44 +84,3 @@ def _extract(java, solution, bounds, inlet, direction):
                 inlet_z_um=np.array(inlet*1e6), direction=np.array(direction))
 
 
-def solve_case(template, excitation, layers, folder, weights=None):
-    folder = Path(folder)
-    weights = excitation.weights if weights is None else weights
-    label = f"3D | g={excitation.gap_um:g} | {excitation.family} | {layers} слоёв"
-    with TemporaryDirectory(dir=folder) as sources, open_model(template, cores=4, label=label) as (client, model):
-        java = model.java
-        component = java.component("comp2")
-        model.parameter("w", f"{excitation.width_um:g}[um]")
-        model.parameter("g", f"{excitation.gap_um:g}[um]")
-        model.parameter("lbd0", f"{excitation.wavelength_um:g}[um]")
-        model.parameter("L", f"{LENGTH_UM:g}[um]")
-        model.parameter("N_swept_mash", str(layers))
-        java.func("int4").set("sourcetype", "user")
-        java.func("int4").set("filename", str(SILICA))
-        geometry = component.geom("geom2")
-        geometry.run()
-        bounds = np.asarray(geometry.getBoundingBox()).reshape(3, 2)
-        for axis, lo_hi in zip((excitation.x_m, excitation.y_m), bounds[:2], strict=True):
-            half_step = (axis[1]-axis[0])/2
-            if not np.allclose(lo_hi, [axis[0]-half_step, axis[-1]+half_step], atol=1e-9, rtol=0):
-                raise ValueError(f"Границы 3D и 2D сечений различаются: {lo_hi}")
-        inlet, outlet = _planes(geometry, component.physics("ewbe"))
-        shape = read_cross_section(Path(template).parent, {"model": str(Path(template).resolve())})
-        _check_ridge_vertices(geometry, shape, excitation, (inlet, outlet))
-        print(f"{label} | вход z={inlet*1e6:g}, выход z={outlet*1e6:g} мкм", flush=True)
-        _port_fields(component, excitation, Path(sources))
-        direction = _set_ports(model, component, excitation, inlet, outlet, weights)
-        mesh = component.mesh("mesh2")
-        start = monotonic()
-        mesh.run()
-        elements = int(mesh.getNumElem())
-        solve_study(client, model, str(java.study("std4").label()), log=folder / "comsol.log", label=label)
-        elapsed = monotonic() - start
-        solutions = [tag for tag in java.sol().tags() if java.sol(tag).isAttached()]
-        if len(solutions) != 1:
-            raise RuntimeError(f"Ожидалось одно решение Frequency Domain, получено {solutions}")
-        solution = solutions[0]
-        dof = int(java.sol(solution).getSize()[0])
-        print(f"{label} | выборка полей, {elements} элементов, {dof} степеней свободы", flush=True)
-        arrays = _extract(java, solution, bounds, inlet, direction)
-        return dict(arrays, elements=np.array(elements), dof=np.array(dof), elapsed_s=np.array(elapsed))

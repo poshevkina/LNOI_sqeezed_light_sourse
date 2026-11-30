@@ -88,6 +88,12 @@ def _read_case(path, signature):
 
 
 def cache_case(path, full, signature, compute, *, reuse=True):
+    from .maintenance import maintenance_guard
+    with maintenance_guard(Path(path).resolve().parents[2] if Path(path).parent.parent.name=='cases' else Path(path).resolve().parent):
+        return _cache_case(path, full, signature, compute, reuse=reuse)
+
+
+def _cache_case(path, full, signature, compute, *, reuse=True):
     """Share a completed numerical case, including across simultaneous studies."""
     if reuse and (public := _read_case(path, signature)) is not None:
         return public, True

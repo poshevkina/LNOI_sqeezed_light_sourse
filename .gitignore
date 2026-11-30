@@ -36,7 +36,6 @@ Thumbs.db
 /linbo3/comsol_models/coupler_3d/lnoi_coupler_3d_ports.mph
 
 # Local source models and generated coupler reports.
-/linbo3/comsol_models/coupled/coupled_waveguides_2d_original.mph
 /linbo3/comsol_models/coupler_3d/lnoi_coupler_3d.mph
 /results/comsol/coupled-waveguides-2d/
 /results/studies/coupled-modes/
@@ -47,3 +46,15 @@ Thumbs.db
 /results/studies/sbend/
 /results/studies/sbend-radii/
 /linbo3/comsol_models/sbend/desktop/local/
+
+# Maintenance quarantine and derived source analysis
+/results/.maintenance.lock
+/results/.quarantine/
+/results/comsol/**/analysis/source-notebook/
+
+# Generated data excluded from publication
+/results/*
+!/results/README.md
+/.comsol_tmp/
+/cache-plan.json
+/from Nastya to CODEX/

@@ -23,11 +23,7 @@ from linbo3.study_output import publish_study
 
 
 CONFIG = ROOT / "run_config_sbend.json"
-DESKTOP_DIR = SOURCE.parent / "desktop"
-DESKTOP_MODELS = {
-    "r25-quasi-te-left-7410aaa232f4f0e0": "r25-quasi-te-left.mph",
-    "r25-quasi-tm-left-295a2fad7c5941c0": "r25-quasi-tm-left.mph",
-}
+
 GEOMETRY = ("g_in", "g_out", "R1", "R2", "L_in", "L_out")
 VERSION = 3
 MODE_COLUMNS = (
@@ -117,7 +113,7 @@ class Case:
         self.folder = case_root / f"{folder}-{digest_json(self.recipe)[:16]}"
         self.output_path = self.folder / "sections.npz"
         self.completed_path = self.folder / "settings.json"
-        self.export_path = DESKTOP_DIR / "local" / f"{self.folder.name}.mph"
+        self.export_path = case_root / "exports" / f"{self.folder.name}.mph"
 
     def _match(self, manifest, data):
         try:
@@ -133,9 +129,6 @@ class Case:
         return self._match(self.completed_path, self.output_path)
 
     def desktop_path(self):
-        published = DESKTOP_MODELS.get(self.folder.name)
-        if published and (DESKTOP_DIR / published).is_file():
-            return DESKTOP_DIR / published
         if self._match(self.export_path.with_suffix(".json"), self.export_path):
             return self.export_path
 

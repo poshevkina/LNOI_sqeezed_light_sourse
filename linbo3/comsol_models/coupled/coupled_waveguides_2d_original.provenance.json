@@ -1,0 +1,28 @@
+{
+  "original_name": "for Alexey 2D сoupled modes LNOI X-cut.mph",
+  "source_folder": "from Nastya to CODEX",
+  "sha256": "f198eb111201de0d51c9e77aa9db361c0cea399db78755fc2356c0020aabff3a",
+  "comsol_version": "6.4.0.429",
+  "study": "std2/mode",
+  "gaps_um": [
+    0.6,
+    0.8,
+    1.0,
+    1.2,
+    1.4,
+    1.6,
+    1.8,
+    2.0,
+    2.2,
+    2.4,
+    2.6,
+    2.8,
+    3.0,
+    3.2,
+    3.4,
+    3.6,
+    3.8,
+    4.0
+  ],
+  "step_um": 0.2
+}

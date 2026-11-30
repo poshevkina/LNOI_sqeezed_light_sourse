@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 import sys
+import os
 from threading import Event, Thread
 from time import monotonic
 
@@ -60,6 +61,15 @@ def open_model(path, *, cores, label=""):
     if label:
         print(f"{label} | загрузка модели", flush=True)
     client = mph.start(cores=cores)
+    # Optional per-session storage override; do not change global COMSOL preferences.
+    scratch = os.environ.get("LNOI_COMSOL_SCRATCH")
+    if scratch:
+        root = Path(scratch).resolve()
+        for key, subdir in (("tempfiles.tempfiles.tmpdir", "tmp"),
+                            ("tempfiles.recovery.recoverydir", "recoveries")):
+            directory = root / subdir
+            directory.mkdir(parents=True, exist_ok=True)
+            client.java.setPreference(key, str(directory))
     model = client.load(Path(path).resolve(strict=True))
     try:
         yield client, model

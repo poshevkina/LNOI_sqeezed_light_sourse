@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.mph binary
+*.png binary
+*.svg text

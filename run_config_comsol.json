@@ -2,14 +2,14 @@
   "model": "linbo3/comsol_models/single/god_save_me_compact.mph",
   "output_dir": "results",
   "widths_um": [
-    0.5,
     0.6,
     0.7,
     0.8,
     0.9,
     1.0,
     1.1,
-    1.2
+    1.2,
+    1.3
   ],
   "geometry": {},
   "bands": {

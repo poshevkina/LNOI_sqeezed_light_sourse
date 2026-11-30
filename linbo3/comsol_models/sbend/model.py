@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+import os
 from tempfile import TemporaryDirectory
 from time import monotonic
 
@@ -177,6 +178,13 @@ def _gui_results(java, component, folder, fields, input_modes, refined):
         stationary = java.sol(solution).feature("s1")
         coarse = stationary.feature("i1").feature("mg1").feature("cs").feature("dDef")
         coarse.set("ooc", "on")
+        memory_mb = os.environ.get("LNOI_COMSOL_OOC_MEMORY_MB")
+        if memory_mb:
+            memory_mb = float(memory_mb)
+            if not np.isfinite(memory_mb) or memory_mb <= 0:
+                raise ValueError("LNOI_COMSOL_OOC_MEMORY_MB must be positive")
+            coarse.set("incore", "manual")
+            coarse.set("oocmemory", memory_mb)
     dataset = result.dataset().create("sbsolution", "Solution")
     dataset.set("solution", solution)
     integration = component.cpl().create("sbint", "Integration")

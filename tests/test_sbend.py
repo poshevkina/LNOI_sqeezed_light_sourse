@@ -74,7 +74,6 @@ class SbendTests(unittest.TestCase):
             root = Path(temporary)
             source = root / "source.mph"
             with (
-                patch("studies.sbend_coupler.DESKTOP_DIR", root / "desktop"),
                 patch("studies.sbend_coupler.Section", return_value=section),
                 patch("studies.sbend_coupler.profiles", return_value=fields),
                 patch("studies.sbend_coupler.execute", return_value={"amplitudes": np.array([1j])}) as execute,
@@ -86,6 +85,7 @@ class SbendTests(unittest.TestCase):
                 self.assertEqual(execute.call_args.args[0], source)
                 self.assertNotIn("export", execute.call_args.kwargs)
                 self.assertTrue(case.ready())
+                self.assertEqual(case.export_path.parent, root / "results" / "exports")
                 self.assertIsNone(case.desktop_path())
                 self.assertFalse(any(root.rglob("*.mph")))
 

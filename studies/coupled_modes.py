@@ -13,18 +13,20 @@ import pandas as pd
 
 from linbo3.artifacts import read_json, relative_path, write_csv, write_json
 from linbo3.comsol_models.coupled import MODEL_PATH, CoupledWaveguides2D
+from linbo3.comsol_models.coupled.model import SOURCE_PATH
+from linbo3.comsol_models.coupled.template import build_template
 from linbo3.comsol_models.coupled.analysis import (
     IMAG_LIMIT, OVERLAP_LIMIT, PARITY_LIMIT, POLARIZATION_LIMIT, RIDGE_LIMIT,
     describe_candidates, load_mode_field, overlap, select_pair, subspace_overlap,
 )
-from linbo3.comsol_models.coupled.plots import plot_coupling, plot_modes
+from linbo3.comsol_models.coupled.plots import plot_coupling, plot_modes, plot_signed_quartet, plot_index_branches, plot_tm_checks
 from linbo3.mode_classification import read_cross_section
 from linbo3.study_output import publish_study
 
 
 PROJECT = Path(__file__).resolve().parents[1]
 WIDTH_UM = 0.5
-GAPS_UM = tuple(g / 10 for g in range(6, 31, 2))
+GAPS_UM = tuple(g / 10 for g in range(6, 41, 2))
 WAVELENGTH_UM = 1.55
 MODE_COUNT = 8
 SHIFTS = (2.15, 2.05)
@@ -86,6 +88,8 @@ def _compare(checked, geometry, base_pairs):
             rows.append(dict(check=name, gap_um=gap, family=family,
                              status="matched" if ready else "unverified",
                              subspace_overlap=match, baseline_delta_neff=_splitting(old) if old else np.nan,
+                             baseline_signed_delta_neff=(old[0].neff.real-old[1].neff.real) if old else np.nan,
+                             checked_signed_delta_neff=(new[0].neff.real-new[1].neff.real) if new and status=="paired" else np.nan,
                              checked_delta_neff=_splitting(new) if new else np.nan,
                              change=abs(_splitting(new)-_splitting(old)) if ready else np.nan))
     return rows
@@ -108,6 +112,7 @@ def build_report(model, runs, pilot, checks, gaps, *, name="coupled-modes"):
     target = model.results_root / "studies" / name
     rows, pairs, coverage, control = [], [], [], []
     previous, anchors = {}, {}
+    quartet = {}
     with publish_study(target) as output:
         for gap in gaps:
             available = dict(_references(runs, gap))
@@ -125,17 +130,21 @@ def build_report(model, runs, pilot, checks, gaps, *, name="coupled-modes"):
                 prior = previous.pop(family, None)
                 ids = ("", "")
                 delta = signed_delta = np.nan
+                even_neff = odd_neff = np.nan
                 if pair is not None:
                     delta = _splitting(pair)
                     if status == "paired":
                         signed_delta = pair[0].neff.real - pair[1].neff.real
+                        even_neff, odd_neff = pair[0].neff.real, pair[1].neff.real
+                        if gap == .8:
+                            quartet[family] = pair
                     ids = tuple(item.key for item in pair)
                     if prior is not None:
                         track = subspace_overlap([mode.local for mode in prior], [mode.local for mode in pair])
                         if track < OVERLAP_LIMIT and status == "paired":
                             status = "branch_break"
                     previous[family] = pair
-                    if gap in (.8, 3.) and status == "paired":
+                    if gap in {point for _, point, _ in checks} and status == "paired":
                         anchors[gap, family] = pair
                     plot_modes(output / f"g_{gap:g}_{family}.png", pair, geometry, WIDTH_UM)
                 else:
@@ -143,7 +152,8 @@ def build_report(model, runs, pilot, checks, gaps, *, name="coupled-modes"):
                     if not refs:
                         status = "missing"
                 pairs.append(dict(gap_um=gap, family=family, status=status, first_id=ids[0], second_id=ids[1],
-                                  neighbor_overlap=track, delta_neff=delta, even_minus_odd_neff=signed_delta))
+                                  neighbor_overlap=track, delta_neff=delta, even_minus_odd_neff=signed_delta,
+                                  even_neff_real=even_neff, odd_neff_real=odd_neff))
             if has_missing_pair:
                 localized = [mode for mode in unique if abs(mode.neff.imag) <= IMAG_LIMIT
                              and mode.ridge_fraction >= RIDGE_LIMIT]
@@ -197,6 +207,9 @@ def build_report(model, runs, pilot, checks, gaps, *, name="coupled-modes"):
         ))
         if any(np.isfinite(row["delta_neff"]) for row in pairs):
             plot_coupling(output, pairs, WAVELENGTH_UM)
+            plot_index_branches(output, pairs, WAVELENGTH_UM)
+            plot_tm_checks(output, pairs, verification)
+            plot_signed_quartet(output / "g_0.8_signed_components.png", quartet, geometry, WIDTH_UM)
     print(f"REPORT_DIR={target}", flush=True)
     return sum(row["shifts_available"] != len(SHIFTS) for row in coverage)
 
@@ -205,12 +218,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, default=MODEL_PATH)
     parser.add_argument("--results-root", type=Path, default=PROJECT / "results")
+    parser.add_argument("--verify-tm-turnover", action="store_true",
+                        help="Also refine the mesh at gaps 1.6, 1.8 and 2.0 um")
     parser.add_argument("--pilot", action="store_true", help="Study only gap 0.8 µm")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--solve", action="store_true", help="Calculate missing points")
     action.add_argument("--dry-run", action="store_true", help="Show the requested points and cache status")
     args = parser.parse_args()
     try:
+        if args.model.resolve() == MODEL_PATH.resolve() and not MODEL_PATH.is_file():
+            if not SOURCE_PATH.is_file():
+                raise FileNotFoundError(f"Нет исходной 2D-модели: {SOURCE_PATH}")
+            if args.dry_run:
+                gaps = (.8,) if args.pilot else GAPS_UM
+                print(f"SOURCE_MODEL={SOURCE_PATH}")
+                print(f"TEMPLATE_MISSING={MODEL_PATH}")
+                print(f"GAPS_UM={list(gaps)} | shifts={SHIFTS} | modes={MODE_COUNT}")
+                print("Контроль: плотная выборка 0.8; мелкая сетка "
+                      + ("0.8" if args.pilot else "0.8, 3.0, 4.0"))
+                print("--solve создаст рабочий шаблон и рассчитает недостающие точки.")
+                return
+            if not args.solve:
+                raise FileNotFoundError("Нет рабочего 2D-шаблона. Выполни --solve или "
+                                        "python -m linbo3.comsol_models.coupled.template " + str(SOURCE_PATH))
+            build_template(SOURCE_PATH, MODEL_PATH)
         model = CoupledWaveguides2D(args.model, results_root=args.results_root)
         options = dict(solve=args.solve, dry_run=args.dry_run)
         pilot = _runs(model, [.8], **options)
@@ -219,8 +250,9 @@ def main():
         runs = pilot if args.pilot else _runs(model, GAPS_UM, **options)
         checks = [("dense_sampling", .8, dense), ("finer_mesh", .8, fine_pilot)]
         if not args.pilot:
-            fine_end = _runs(model, [3.], **options, scale=MESH_SCALE)
-            checks.append(("finer_mesh", 3., fine_end))
+            for gap in ((1.6, 1.8, 2., 3., 3.8, 4.) if args.verify_tm_turnover else (3., 3.8, 4.)):
+                fine_end = _runs(model, [gap], **options, scale=MESH_SCALE)
+                checks.append(("finer_mesh", gap, fine_end))
         if not args.dry_run:
             name = "coupled-modes-pilot" if args.pilot else "coupled-modes"
             missing = build_report(model, runs, pilot, checks, [.8] if args.pilot else GAPS_UM, name=name)

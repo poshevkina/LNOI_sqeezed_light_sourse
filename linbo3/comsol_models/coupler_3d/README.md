@@ -1,3 +1,7 @@
-# Прямой трёхмерный ответвитель LNOI
+# Прямой 3D-каплер
 
-Сценарии запуска и описание результатов собраны в [руководстве по прямому 3D-ответвителю](../../../docs/coupler-3d.md).
+`numeric.py` — действующий workflow: четыре Numeric-порта и BMA, затем Frequency Domain, g=0,8 мкм, TE/TM.
+`ports.py` задаёт порядок портов, `inputs.py` сверяет материалы, `solver.py` выгружает поля и потоки.
+Исходник — `lnoi_coupler_3d_numeric_source.mph`; результаты — в `results/comsol/coupler-3d-numeric/`.
+Прежний UserDefined-код находится только в `legacy/coupler_3d/`.
+[Инструкция](../../../docs/coupler-3d.md)

@@ -6,6 +6,7 @@ import re
 from shutil import rmtree
 
 from .artifacts import file_lock, read_json, relative_path, utc_now
+from .maintenance import maintenance_guard
 
 
 @contextmanager
@@ -24,6 +25,7 @@ def publish_study(output):
             stack.enter_context(file_lock(lock, wait=False))
         except BlockingIOError as error:
             raise RuntimeError(f"Исследование уже запущено: {output.name}") from error
+        stack.enter_context(maintenance_guard(output.parent.parent))
         for path in (output, work, backup):
             if path.resolve() != path or path.is_symlink() or getattr(path, "is_junction", lambda: False)():
                 raise ValueError(f"Ожидается обычная папка отчёта: {path}")

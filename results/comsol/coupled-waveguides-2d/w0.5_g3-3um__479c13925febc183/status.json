@@ -1,0 +1,14 @@
+{
+  "state": "complete",
+  "groups": {
+    "g_3": "ready"
+  },
+  "pairs": {
+    "g_3": {
+      "MODES": {
+        "state": "complete"
+      }
+    }
+  },
+  "completed_at": "2026-11-28T00:55:26.033089+00:00"
+}

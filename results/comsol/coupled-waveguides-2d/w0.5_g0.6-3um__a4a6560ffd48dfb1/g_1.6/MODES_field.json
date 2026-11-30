@@ -1,0 +1,24 @@
+{
+  "model_sha256": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
+  "material_sha256": {
+    "n_SiO2.txt": "6eb7bcf9058132317781f6e5707a44fac399bfb844494183764e9616968d1924"
+  },
+  "profile": "coupled-waveguides-2d",
+  "version": 2,
+  "width_um": 0.5,
+  "wavelengths_um": [
+    1.55
+  ],
+  "modes": 8,
+  "neff_shift": 2.15,
+  "cores": 2,
+  "field_grid": [
+    241,
+    201
+  ],
+  "gap_um": 1.6,
+  "field_id": "coupled-waveguides-2d_w0.5_g1.6um__1d19e73a5fc0ac3b",
+  "model_name": "coupled_waveguides_2d_clean.mph",
+  "field_sha256": "21867117f587b2a80bb4fa7b768d1be5ede328e7117eea0ebdb12c2e9ff822e2",
+  "npz": "../../../../../field_maps/coupled-waveguides-2d_w0.5_g1.6um__1d19e73a5fc0ac3b/field.npz"
+}

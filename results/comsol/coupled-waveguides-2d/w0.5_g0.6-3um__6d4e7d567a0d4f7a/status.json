@@ -1,0 +1,86 @@
+{
+  "state": "complete",
+  "groups": {
+    "g_0.6": "ready",
+    "g_0.8": "ready",
+    "g_1": "ready",
+    "g_1.2": "ready",
+    "g_1.4": "ready",
+    "g_1.6": "ready",
+    "g_1.8": "ready",
+    "g_2": "ready",
+    "g_2.2": "ready",
+    "g_2.4": "ready",
+    "g_2.6": "ready",
+    "g_2.8": "ready",
+    "g_3": "ready"
+  },
+  "pairs": {
+    "g_0.6": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_0.8": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_1": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_1.2": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_1.4": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_1.6": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_1.8": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_2": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_2.2": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_2.4": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_2.6": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_2.8": {
+      "MODES": {
+        "state": "complete"
+      }
+    },
+    "g_3": {
+      "MODES": {
+        "state": "complete"
+      }
+    }
+  },
+  "completed_at": "2026-11-28T00:55:10.082490+00:00"
+}

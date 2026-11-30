@@ -1,0 +1,26 @@
+{
+  "model_sha256": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
+  "material_sha256": {
+    "n_SiO2.txt": "6eb7bcf9058132317781f6e5707a44fac399bfb844494183764e9616968d1924"
+  },
+  "profile": "coupled-waveguides-2d",
+  "version": 2,
+  "width_um": 0.5,
+  "wavelengths_um": [
+    1.55
+  ],
+  "modes": 2,
+  "neff_shift": 2.0,
+  "cores": 2,
+  "field_grid": [
+    21,
+    21
+  ],
+  "gaps_um": [
+    0.8
+  ],
+  "run_id": "w0.5_g0.8-0.8um__da94e973c35773a5",
+  "stage": "comsol",
+  "model": "../../../../linbo3/comsol_models/coupled/coupled_waveguides_2d_clean.mph",
+  "model_path_base": "run_dir"
+}

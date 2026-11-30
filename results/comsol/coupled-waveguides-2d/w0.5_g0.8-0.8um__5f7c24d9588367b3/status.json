@@ -1,0 +1,15 @@
+{
+  "state": "failed",
+  "widths": {
+    "g_0.8": "failed"
+  },
+  "pairs": {
+    "g_0.8": {
+      "MODES": {
+        "state": "failed",
+        "error": "Exception:\r\n\tcom.comsol.util.exceptions.FlException: Unsupported function operation\r\nMessages:\r\n\tUnsupported function operation\r\n"
+      }
+    }
+  },
+  "error": "Незавершённые пары COMSOL: w=0.5 мкм | g=0.8 мкм | λ=1.55 мкм: Exception:\r\n\tcom.comsol.util.exceptions.FlException: Unsupported function operation\r\nMessages:\r\n\tUnsupported function operation\r\n"
+}

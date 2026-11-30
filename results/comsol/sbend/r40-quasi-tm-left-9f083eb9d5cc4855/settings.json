@@ -1,0 +1,143 @@
+{
+  "recipe": {
+    "version": 3,
+    "source_sha256": "c70dce984cf9a652f6634d930b8877dadce7822537d0ac346185fee44cfdad00",
+    "parameters": {
+      "name": "r40",
+      "g_in": 3.0,
+      "g_out": 1.0,
+      "R1": 40.0,
+      "R2": 40.0,
+      "L_in": 3.0,
+      "L_out": 3.0,
+      "mesh_scale": 1.0,
+      "family": "quasi-TM",
+      "side": "left",
+      "mode_id": null,
+      "input_pair_ids": null,
+      "ln_hmax_um": 0.19,
+      "spatial": 1
+    },
+    "sections": [
+      {
+        "version": 2,
+        "gap_um": 3.0,
+        "cross_width_um": 11.0,
+        "isolated": true,
+        "count": 8,
+        "shift": 2.15,
+        "grid": [
+          240,
+          200
+        ],
+        "width_um": 0.5,
+        "wavelength_um": 1.55,
+        "template": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
+        "silica": "6eb7bcf9058132317781f6e5707a44fac399bfb844494183764e9616968d1924"
+      },
+      {
+        "version": 2,
+        "gap_um": 3.0,
+        "cross_width_um": 11.0,
+        "isolated": false,
+        "count": 8,
+        "shift": 2.15,
+        "grid": [
+          240,
+          200
+        ],
+        "width_um": 0.5,
+        "wavelength_um": 1.55,
+        "template": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
+        "silica": "6eb7bcf9058132317781f6e5707a44fac399bfb844494183764e9616968d1924"
+      },
+      {
+        "version": 2,
+        "gap_um": 1.0,
+        "cross_width_um": 11.0,
+        "isolated": false,
+        "count": 8,
+        "shift": 2.15,
+        "grid": [
+          240,
+          200
+        ],
+        "width_um": 0.5,
+        "wavelength_um": 1.55,
+        "template": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
+        "silica": "6eb7bcf9058132317781f6e5707a44fac399bfb844494183764e9616968d1924"
+      }
+    ]
+  },
+  "modes": {
+    "isolated": {
+      "id": "2.15:0:5",
+      "family": "quasi-TM",
+      "vector_parity": -0.0008633151331925814,
+      "component_phase_cos": 0.8154902856736074,
+      "neff_real": 1.7880616625556065,
+      "neff_imag": -1.8409917194919457e-08
+    },
+    "incoming": [
+      {
+        "id": "2.15:0:3",
+        "family": "quasi-TM",
+        "vector_parity": 0.9995757810556988,
+        "component_phase_cos": 0.9999988240282147,
+        "neff_real": 1.7880419697258862,
+        "neff_imag": -1.8171893925719924e-08
+      },
+      {
+        "id": "2.15:0:4",
+        "family": "quasi-TM",
+        "vector_parity": -0.9995759983602819,
+        "component_phase_cos": -0.9999988239870811,
+        "neff_real": 1.7880808954793224,
+        "neff_imag": -1.864261870142891e-08
+      }
+    ],
+    "outgoing": [
+      {
+        "id": "2.15:0:5",
+        "family": "quasi-TE",
+        "vector_parity": 0.9999910951216412,
+        "component_phase_cos": -0.999999422905816,
+        "neff_real": 1.8190929191796956,
+        "neff_imag": -1.2892138284438402e-10
+      },
+      {
+        "id": "2.15:0:6",
+        "family": "quasi-TE",
+        "vector_parity": -0.999992021042061,
+        "component_phase_cos": 0.9999993162053219,
+        "neff_real": 1.8315547763310043,
+        "neff_imag": -2.37056619057134e-11
+      },
+      {
+        "id": "2.15:0:4",
+        "family": "quasi-TM",
+        "vector_parity": 0.9999849012870057,
+        "component_phase_cos": 0.9999987772980731,
+        "neff_real": 1.790209199755505,
+        "neff_imag": -1.802543934991315e-10
+      },
+      {
+        "id": "2.15:0:3",
+        "family": "quasi-TM",
+        "vector_parity": -0.9999844847208255,
+        "component_phase_cos": -0.9999987651396647,
+        "neff_real": 1.7855601619946602,
+        "neff_imag": -1.083015619083443e-09
+      }
+    ],
+    "capture_fraction": 0.9999906511806409,
+    "localization_fraction": 0.9998985172528118
+  },
+  "section_sha256": [
+    "f38b519c61c1b91926f820f9c6130b5a8bd4b68ca1ce77ea63fabbed9ebe643e",
+    "7aff196888ea4bf20fa06a22461d32bfcc0fcdbf6373944fb2fcea9fb245def4",
+    "2438dcf2773eeb68fc03e8cb808cf493532fb00a2b0337d6ea23a3d4b98ce86f"
+  ],
+  "sha256": "3270b1d0f9ae37dfc2cae4b194510eaabfe2295011dc3c0160a6587753bdacac",
+  "prepared_sha256": "05d91bada0751df608bab84d3352e0ac77177fa6f59413fe82c59eabfbc45026"
+}

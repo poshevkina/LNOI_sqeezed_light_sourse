@@ -22,8 +22,11 @@ def sweep_main(argv=None):
     parser.add_argument("--config", type=Path, default=CONFIG)
     parser.add_argument("--source", type=Path, default=SOURCE)
     parser.add_argument("--results-root", type=Path, default=ROOT / "results")
+    parser.add_argument("--field-root", type=Path)
     parser.add_argument("--case", help="только указанное имя геометрии")
     parser.add_argument("--family", choices=FAMILIES, help="только указанная поляризация")
+    parser.add_argument("--job-index", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--no-report", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--verify", action="store_true", help="добавить зеркальный запуск TE и сгущение сетки")
     action = parser.add_mutually_exclusive_group()
     for flag in ("dry-run", "solve-2d", "prepare-mph", "solve", "audit-mesh"):
@@ -37,6 +40,10 @@ def sweep_main(argv=None):
     if not _mode_id(cores):
         parser.error("cores должен быть положительным целым числом")
     parameters = list(cases(config, args.verify))
+    if args.job_index is not None:
+        if not 0 <= args.job_index < len(parameters):
+            parser.error("Номер задачи вне диапазона")
+        parameters = [parameters[args.job_index]]
     if len({digest_json(item) for item in parameters}) != len(parameters):
         parser.error("Конфиг содержит одинаковые задачи")
     source = args.source.resolve(strict=True)
@@ -52,7 +59,8 @@ def sweep_main(argv=None):
     check_materials(source)
     root = args.results_root.resolve()
     source_hash = file_hash(source)
-    workspace = Workspace(ROOT, results_root=root, allow_compute=args.solve or args.solve_2d)
+    workspace = Workspace(ROOT, results_root=root, field_root=args.field_root,
+                          allow_compute=args.solve or args.solve_2d)
     jobs = [Case(workspace, source, source_hash, config, item, cores=cores)
             for item in parameters]
     selected = [job for job in jobs if (not args.case or job.parameters["name"] == args.case)
@@ -82,7 +90,7 @@ def sweep_main(argv=None):
         from linbo3.comsol_models.sbend.radius_analysis import local_mesh_comparison
 
         audit_cases(selected, local_mesh_comparison(selected), cores=cores)
-    if not args.dry_run and not args.solve_2d:
+    if not (args.dry_run or args.solve_2d or args.no_report):
         report(workspace.reports, report_name, jobs)
         print(workspace.reports.path(report_name), flush=True)
     return int(failed)

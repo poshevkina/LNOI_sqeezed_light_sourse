@@ -28,6 +28,7 @@ Thumbs.db
 
 # COMSOL and study runtime locks.
 /results/**/*.lock
+/results/.comsol-runs/
 
 # Local COMSOL snapshots and field arrays. Reports and run metadata can be committed.
 /results/**/*.mph

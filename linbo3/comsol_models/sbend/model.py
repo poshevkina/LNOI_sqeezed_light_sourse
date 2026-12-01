@@ -11,7 +11,7 @@ from time import monotonic
 import numpy as np
 
 from ...artifacts import atomic_path, file_hash
-from ...comsol_session import open_model, solve_study
+from ...comsol_session import open_model, progress_event, solve_study
 from ...mode_classification import read_cross_section
 from ..coupled.analysis import ridge_polygons
 from ..coupled.model import MODEL_PATH
@@ -469,11 +469,12 @@ class SBendCoupler3D:
         folder.mkdir(parents=True, exist_ok=True)
         label = f"3D EWFD | {case['name']} | {case['family']} | {case['side']}"
         checkpoint = (checkpoint_path(recovery, fields.sections)
-                      if self.transition is not None and recovery is not None and export is None else None)
+                      if recovery is not None and export is None else None)
         prior_solve_s = checkpoint_time(checkpoint)
         resume = prior_solve_s is not None
         if resume:
             print(f"Повторяю выгрузку из решённой модели: {checkpoint}", flush=True)
+            progress_event("checkpoint-ready", path=str(checkpoint), recovered=True)
         with (
             TemporaryDirectory(dir=folder) as temp,
             (open_model(checkpoint, cores=self.cores, label=label) if resume else self.open(label=label)) as (client, model),
@@ -492,7 +493,7 @@ class SBendCoupler3D:
                              coarse_blr=self.coarse_blr, coarse_ooc_mb=self.coarse_ooc_mb,
                              gmres_restart=self.gmres_restart, coarse_solver=self.coarse_solver,
                              direct_solver=self.direct_solver,
-                             detailed_log=self.transition is not None)
+                             detailed_log=self.transition is not None or bool(self.direct_solver))
                 study.label("Single geometry and localized input mode")
                 if export is not None:
                     with atomic_path(export) as temporary:
@@ -502,15 +503,18 @@ class SBendCoupler3D:
                 start = monotonic()
                 solve_study(client, model, str(study.label()), log=folder / "comsol.log", label=label)
                 solve_s = monotonic() - start
-                if self.transition is not None:
-                    print(f"EWFD_SOLVE_FINISHED {solve_s:.1f} s", flush=True)
+                print(f"EWFD_SOLVE_FINISHED {solve_s:.1f} s", flush=True)
+                progress_event("solve-finished", elapsed=solve_s)
                 if checkpoint is not None:
                     try:
+                        progress_event("checkpoint-saving")
                         save_checkpoint(checkpoint, model, solve_s)
+                        progress_event("checkpoint-ready", path=str(checkpoint), recovered=False)
                     except (OSError, RuntimeError) as error:
                         print(f"Не сохранён контрольный MPH ({error}). Продолжаю выгрузку полей.", flush=True)
 
             start_export = monotonic()
+            progress_event("export-started")
             try:
                 values = _sample(java, fields)
                 if case.get("spatial"):

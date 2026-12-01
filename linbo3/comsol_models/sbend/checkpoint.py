@@ -4,7 +4,11 @@ from ...artifacts import digest_json, file_hash, read_json, write_json
 
 
 def checkpoint_path(recovery, sections):
-    inputs = digest_json([section.sha256 for section in sections])[:16]
+    return checkpoint_for_hashes(recovery, [section.sha256 for section in sections])
+
+
+def checkpoint_for_hashes(recovery, checksums):
+    inputs = digest_json(list(checksums))[:16]
     return recovery.with_name(f"{recovery.stem}-{inputs}.mph")
 
 

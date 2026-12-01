@@ -1,0 +1,18 @@
+{
+  "study": "sbend-chain",
+  "report": "sbend-chain-r150",
+  "geometry": {
+    "name": "r150",
+    "g_in": 4.0,
+    "g_out": 0.9,
+    "R1": 150.0,
+    "R2": 150.0,
+    "L_in": 3.0,
+    "L_out": 3.0,
+    "ln_hmax_um": 0.29,
+    "bulk_hmax_um": 0.70,
+    "direct_solver": "pardiso"
+  },
+  "cores": 4,
+  "queue": ["out-te", "out-tm", "in-te", "in-tm"]
+}

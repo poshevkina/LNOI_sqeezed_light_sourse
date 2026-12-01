@@ -1,11 +1,22 @@
 """Shared MPh session management and COMSOL progress reporting."""
 
 from contextlib import contextmanager
+import json
 from pathlib import Path
+import re
 import sys
 import os
 from threading import Event, Thread
 from time import monotonic
+
+
+PROGRESS_PREFIX = "LNOI_PROGRESS "
+_PERCENT = re.compile(r"Current Progress:\s*(\d{1,3})\s*%\s*-\s*(.*)")
+
+
+def progress_event(event, **details):
+    if os.environ.get("LNOI_PROGRESS_EVENTS") == "1":
+        print(PROGRESS_PREFIX + json.dumps(dict(event=event, **details), ensure_ascii=True), flush=True)
 
 
 @contextmanager
@@ -22,8 +33,18 @@ def _progress(client, log: Path, label: str, interval: float = 10.0):
             try:
                 with log.open("rb") as stream:
                     stream.seek(position)
-                    lines = [line.decode("utf-8", errors="replace").strip() for line in stream]
-                    position = stream.tell()
+                    chunk = stream.read()
+                    end = chunk.rfind(b"\n") + 1
+                    if done:
+                        end = len(chunk)
+                    position += end
+                    lines = chunk[:end].decode("utf-8", errors="replace").splitlines()
+                for line in reversed(lines):
+                    match = _PERCENT.search(line)
+                    if match and match[2].strip():
+                        progress_event("progress", elapsed=monotonic() - start,
+                                       percent=int(match[1]), phase=match[2].strip())
+                        break
                 progress = [line for line in lines if "Current Progress:" in line or "Parameter lbd =" in line]
                 warnings = [line for line in lines if line.startswith(("Warning:", "Error:"))]
                 for line in (*progress[-4:], *warnings[-4:]):
@@ -82,5 +103,6 @@ def solve_study(client, model, study, *, log, label):
         model.solve(study)
     else:
         print(f"{label} | решение COMSOL", flush=True)
+        progress_event("solve-started", label=label, log=str(log.resolve()))
         with _progress(client, log, label):
             model.solve(study)

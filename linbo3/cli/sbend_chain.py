@@ -34,14 +34,22 @@ CASES = {
 }
 PRODUCTION_CASES = ("out-te", "out-tm", "in-te", "in-tm")
 OUTPUT_CASES = PRODUCTION_CASES[:2]
+CHAIN_CONFIG = ROOT / "run_config_sbend_chain.json"
+PILOT_GEOMETRY = dict(name="r150", g_in=4., g_out=.9, R1=150., R2=150., L_in=3., L_out=3.)
 
 
-def adapter(workspace, case, cores):
+def adapter(workspace, case, cores, config=None):
     transition, family, side, parity = CASES[case]
-    ln, bulk = (.22, .42) if case == "pilot-te" else (.29, .70)
-    direct_solver = None if case == "pilot-te" else "pardiso"
-    return SBendCoupler3D(SOURCE, name=f"r150-{case}", input_gap_um=4., output_gap_um=.9,
-                        radius_1_um=150., radius_2_um=150., input_length_um=3., output_length_um=3.,
+    # The historical pilot is immutable. A custom geometry can use its own
+    # separately solved reference without replacing the published pilot.
+    geometry = PILOT_GEOMETRY if case == "pilot-te" else (
+        read_json(CHAIN_CONFIG) if config is None else config)["geometry"]
+    ln, bulk = (.22, .42) if case == "pilot-te" else (geometry["ln_hmax_um"], geometry["bulk_hmax_um"])
+    direct_solver = None if case == "pilot-te" else geometry.get("direct_solver")
+    return SBendCoupler3D(SOURCE, name=f"{geometry['name']}-{case}",
+                        input_gap_um=geometry["g_in"], output_gap_um=geometry["g_out"],
+                        radius_1_um=geometry["R1"], radius_2_um=geometry["R2"],
+                        input_length_um=geometry["L_in"], output_length_um=geometry["L_out"],
                         family=family, side=side, transition=transition, launch_parity=parity,
                         ln_hmax_um=ln, bulk_hmax_um=bulk, spatial=2,
                         direct_solver=direct_solver, cores=cores, workspace=workspace)
@@ -91,10 +99,10 @@ def supervise(command, warn_s=1800):
                     process.wait()
 
 
-def run_series(workspace, command):
-    with file_lock(workspace.results_root / f".{REPORT}-series.lock", wait=False):
+def run_series(workspace, command, report=REPORT, queue=PRODUCTION_CASES, comparable=True):
+    with file_lock(workspace.results_root / f".{report}-series.lock", wait=False):
         failures = []
-        for case in PRODUCTION_CASES:
+        for case in queue:
             print(f"=== {case} ===", flush=True)
             status = supervise([*command, "--worker", case])
             if status:
@@ -105,10 +113,10 @@ def run_series(workspace, command):
             if case == "out-tm" and not any(name in failures for name in OUTPUT_CASES):
                 if subprocess.run([*command, "--report-output"]).returncode:
                     print("Не собрался отчёт выходного перехода, исходный кэш сохранён.", flush=True)
-            if case == "in-te" and not status:
+            if case == "in-te" and not status and comparable:
                 status = subprocess.run([*command, "--mesh-check"]).returncode
                 if not status:
-                    check = read_json(workspace.reports.path(f"{REPORT}-mesh") / "mesh-convergence.json")
+                    check = read_json(workspace.reports.path(f"{report}-mesh") / "mesh-convergence.json")
                     if not check["mesh_agrees"]:
                         print("Сетки расходятся по мощности или фазе. Диагностика сохранена, серия продолжается.",
                               flush=True)
@@ -122,7 +130,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-root", type=Path, default=ROOT / "results")
     parser.add_argument("--field-root", type=Path)
-    parser.add_argument("--cores", type=int, default=4)
+    parser.add_argument("--cores", type=int)
+    parser.add_argument("--config", type=Path, default=CHAIN_CONFIG)
     actions = parser.add_mutually_exclusive_group(required=True)
     actions.add_argument("--dry-run", action="store_true")
     actions.add_argument("--solve-2d", action="store_true")
@@ -136,34 +145,44 @@ def main(argv=None):
     actions.add_argument("--series", action="store_true", help="четыре прогона на рабочей сетке и отчёт")
     actions.add_argument("--worker", choices=tuple(name for name in CASES if name != "pilot-te"), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.cores < 1:
-        parser.error("--cores должно быть положительным")
-
-    workspace = Workspace(ROOT, results_root=args.results_root, field_root=args.field_root,
-                          allow_compute=bool(args.solve_2d or args.worker))
-    pair = CoupledWaveguides2D(MODEL_PATH, mode_count=12, neff_shift=2.15, cores=args.cores, workspace=workspace)
-    jobs = {name: adapter(workspace, name, args.cores) for name in CASES}
     try:
+        config = read_json(args.config)
+        args.cores = args.cores if args.cores is not None else config.get("cores", 4)
+        if type(args.cores) is not int or args.cores < 1:
+            parser.error("--cores должно быть положительным целым")
+        report = config.get("report", REPORT)
+        workspace = Workspace(ROOT, results_root=args.results_root, field_root=args.field_root,
+                              allow_compute=bool(args.solve_2d or args.worker))
+        workspace.reports.path(report)
+        pair = CoupledWaveguides2D(MODEL_PATH, mode_count=12, neff_shift=2.15,
+                                  cores=args.cores, workspace=workspace)
+        jobs = {name: adapter(workspace, name, args.cores, config) for name in CASES}
+        reference = jobs["pilot-te"]
+        section_case = jobs["in-te"]
+        comparable = all(getattr(reference, key) == getattr(section_case, key) for key in
+                         ("input_gap_um", "output_gap_um", "radius_1_um", "radius_2_um",
+                          "input_length_um", "output_length_um"))
+        active_cases = tuple(jobs) if comparable else tuple(name for name in jobs if name != "pilot-te")
         if args.report_bs:
             from linbo3.comsol_models.sbend.bs_report import write_bs_report
 
-            name = f"{REPORT}-bs"
+            name = f"{report}-bs"
             portable = workspace.reports.path(name) / "transfer-matrices.npz"
             with workspace.reports.publish(name) as output:
-                write_bs_report(workspace.reports.path(REPORT), output, portable)
+                write_bs_report(workspace.reports.path(report), output, portable)
             print(workspace.reports.path(name))
             return 0
         check_materials(SOURCE, MODEL_PATH)
         if args.solve_2d:
-            sections = input_sections(pair, jobs["pilot-te"], solve=True)
+            sections = input_sections(pair, section_case, solve=True)
             for section in sections:
                 print(section.path)
             return 0
         try:
-            isolated, wide, narrow = input_sections(pair, jobs["pilot-te"])
+            isolated, wide, narrow = input_sections(pair, section_case)
         except FileNotFoundError as error:
             if args.dry_run:
-                for name in CASES:
+                for name in active_cases:
                     print(f"{name} | ждёт 2D-профили")
                 print(f"{error}\nСледующий этап: --solve-2d")
                 return 0
@@ -175,9 +194,9 @@ def main(argv=None):
         if args.inspect_2d:
             from linbo3.comsol_models.sbend.chain_report import write_section_modes, write_straight_report
 
-            fields = jobs["pilot-te"].build_profiles(isolated=isolated, wide=wide, narrow=narrow)
+            fields = section_case.build_profiles(isolated=isolated, wide=wide, narrow=narrow)
             outlet = jobs["out-te"].build_profiles(isolated=isolated, wide=wide, narrow=narrow)
-            name = f"{REPORT}-straight"
+            name = f"{report}-straight"
             with workspace.reports.publish(name) as output:
                 write_straight_report(output, fields)
                 write_section_modes(output, "wide-output-modes", outlet)
@@ -186,9 +205,12 @@ def main(argv=None):
         if args.solve or args.series:
             command = [sys.executable, "-X", "utf8", "-u", "-m", "studies.sbend_chain",
                        "--results-root", str(workspace.results_root), "--field-root", str(workspace.field_root),
-                       "--cores", str(args.cores)]
+                       "--cores", str(args.cores), "--config", str(args.config.resolve())]
             if args.series:
-                return run_series(workspace, command)
+                queue = config.get("queue", PRODUCTION_CASES)
+                if not queue or any(case not in CASES or case == "pilot-te" for case in queue):
+                    raise ValueError("queue должна содержать расчётные случаи без pilot-te")
+                return run_series(workspace, command, report, queue, comparable)
             return supervise([*command, "--worker", args.solve])
 
         sections = (isolated, wide, narrow)
@@ -196,7 +218,8 @@ def main(argv=None):
         checksums = tuple(section.sha256 for section in sections)
         results = {}
         missing = []
-        for name, bend in jobs.items():
+        for name in active_cases:
+            bend = jobs[name]
             cache = workspace.comsol_results
             location = cache.sbend(bend.settings(), source_hash, [section.settings for section in sections])
             result = cache.load_sbend(location, checksums)
@@ -208,11 +231,11 @@ def main(argv=None):
         if args.dry_run:
             return 0
         if args.inspect:
-            if args.inspect in missing:
+            if args.inspect not in results:
                 raise FileNotFoundError(f"Сначала запустите --solve {args.inspect}.")
             from linbo3.comsol_models.sbend.chain_report import plot_transition
 
-            name = f"{REPORT}-{args.inspect}"
+            name = f"{report}-{args.inspect}"
             with workspace.reports.publish(name) as output:
                 plot_transition(output, results[args.inspect])
             print(workspace.reports.path(name))
@@ -223,7 +246,7 @@ def main(argv=None):
             required = ("pilot-te", "in-te")
             if any(name not in results for name in required):
                 raise FileNotFoundError("Для сравнения сеток нужны --solve pilot-te и --solve in-te.")
-            name = f"{REPORT}-mesh"
+            name = f"{report}-mesh"
             with workspace.reports.publish(name) as output:
                 mesh_check(output, *(reference_column(results[case]) for case in required))
             print(workspace.reports.path(name))
@@ -243,7 +266,7 @@ def main(argv=None):
         if args.report_output:
             from linbo3.comsol_models.sbend.chain_report import write_output_report
 
-            name = f"{REPORT}-output"
+            name = f"{report}-output"
             with workspace.reports.publish(name) as output:
                 write_output_report(output, measure_output(outgoing, left_te, launch))
             print(workspace.reports.path(name))
@@ -253,10 +276,10 @@ def main(argv=None):
 
         from linbo3.comsol_models.sbend.chain_report import write_chain_report
 
-        with workspace.reports.publish(REPORT) as output:
+        with workspace.reports.publish(report) as output:
             write_chain_report(output, chain, left_te, results, columns, reciprocity)
-        print(workspace.reports.path(REPORT))
+        print(workspace.reports.path(report))
         return 0
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
         print(error, file=sys.stderr)
         return 1

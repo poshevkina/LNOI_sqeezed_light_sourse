@@ -39,10 +39,15 @@ def cases(config, verify=False):
         if not _positive(scale):
             raise ValueError(f"{name}: mesh_scale должна быть положительной")
         options = {}
-        if "ln_hmax_um" in geometry:
-            if not _positive(geometry["ln_hmax_um"]):
-                raise ValueError(f"{name}: ln_hmax_um должен быть положительным")
-            options["ln_hmax_um"] = float(geometry["ln_hmax_um"])
+        for key in ("ln_hmax_um", "bulk_hmax_um"):
+            if key in geometry:
+                if not _positive(geometry[key]):
+                    raise ValueError(f"{name}: {key} должен быть положительным")
+                options[key] = float(geometry[key])
+        if "direct_solver" in geometry:
+            if geometry["direct_solver"] not in ("pardiso", "mumps"):
+                raise ValueError(f"{name}: direct_solver должен быть pardiso или mumps")
+            options["direct_solver"] = geometry["direct_solver"]
         if geometry.get("out_of_core"):
             options["out_of_core"] = True
         if config.get("spatial"):
@@ -66,8 +71,9 @@ def cases(config, verify=False):
             raise ValueError("--verify требует левого входа quasi-TE")
         yield dict(baseline, name=baseline["name"] + "-mirror", side="right")
         refined = dict(baseline, name=baseline["name"] + "-refined", mesh_scale=baseline["mesh_scale"] * .8)
-        if "ln_hmax_um" in refined:
-            refined["ln_hmax_um"] *= .8
+        for key in ("ln_hmax_um", "bulk_hmax_um"):
+            if key in refined:
+                refined[key] *= .8
         yield refined
 
 

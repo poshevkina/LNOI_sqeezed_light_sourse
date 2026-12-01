@@ -1,4 +1,11 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "spdc-case",
+    "references": {
+      "case.npz": "054d18c74f45599a1c579fd3d42a01c32acd8a9d02d40c7c81b9cc964f0f4e8a"
+    }
+  },
   "version": 1,
   "c_m_per_fs": 3e-07,
   "fit_coordinate": "omega_rad_per_fs",

@@ -1,4 +1,11 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "comsol-field-reference",
+    "references": {
+      "../../../../field_maps/w0.7_PUMP_0.725-0.825um_21pts_81x61__958f91e408c56fd0/field.npz": null
+    }
+  },
   "model_sha256": "bba9a5646d9e0d423beb3281154434808f712143b0d4900d9e2194f4fc6d95db",
   "material_sha256": {
     "n_SiO2.txt": "6eb7bcf9058132317781f6e5707a44fac399bfb844494183764e9616968d1924",

@@ -1,4 +1,11 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "comsol-field-reference",
+    "references": {
+      "../../../../../field_maps/coupled-waveguides-2d_w0.5_g2.8um__1fea8e6398b5f583/field.npz": "95c7061b77fb5327d78dced20daae361a6c0af045f5dfbdac2d6cc765fe56dc8"
+    }
+  },
   "model_sha256": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
   "material_sha256": {
     "n_SiO2.txt": "6eb7bcf9058132317781f6e5707a44fac399bfb844494183764e9616968d1924"

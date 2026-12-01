@@ -1,12 +1,7 @@
 """Compare polynomial fits for waveguide widths from 0.4 to 0.7 micrometres."""
 
 from pathlib import Path
-import sys
 
-
-if __package__ in (None, ""):
-    # Direct execution puts the studies directory on the import path.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from linbo3.artifacts import read_json
 from linbo3.comsol_models import SingleWaveguide2D
@@ -24,9 +19,9 @@ PUMP_WAVELENGTH_UM = 0.775
 
 
 def prepare_comsol(results_root, *, solve=False, dry_run=False):
-    model = SingleWaveguide2D(results_root=results_root)
-    return model.modes(widths_um=WIDTHS_UM, bands=BANDS, pump_wavelength_um=PUMP_WAVELENGTH_UM,
-                       solve=solve, dry_run=dry_run)
+    model = SingleWaveguide2D(results_root=results_root, widths_um=WIDTHS_UM, bands=BANDS,
+                              pump_wavelength_um=PUMP_WAVELENGTH_UM)
+    return model.modes(solve=solve, dry_run=dry_run)
 
 
 def run(source, results_root, *, points=fit_effect.POINTS):

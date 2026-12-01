@@ -5,7 +5,7 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 
-from ...artifacts import file_hash, file_lock, read_json, save_arrays, write_csv, write_json
+from ...artifacts import file_hash, file_lock, read_json, save_arrays, write_csv, write_manifest
 from ...comsol_session import open_model
 from .model import _geometry_unit, configure_geometry
 
@@ -75,7 +75,7 @@ def audit(source, folder, recipe, *, cores):
             return
         out = folder / "mesh_audit.npz"
         save_arrays(out, _collect(source, recipe["parameters"], cores))
-        write_json(folder / "mesh_audit.json", dict(version=2, recipe=recipe, data_sha256=file_hash(out)))
+        write_manifest(folder / "mesh_audit.json", dict(version=2, recipe=recipe, data_sha256=file_hash(out)))
 
 
 def _item(folder, recipe):
@@ -110,9 +110,16 @@ def audit_cases(jobs, comparison, *, cores):
         audit(jobs[0].source, coarse, recipe, cores=cores)
 
 
-def write_mesh_report(output, jobs, comparison):
+def write_mesh_report(output, jobs, comparison, *, finish=None):
     from matplotlib import pyplot as plt
 
+    def save_figure(fig, path):
+        try:
+            fig.savefig(path, dpi=165)
+        finally:
+            plt.close(fig)
+
+    render = save_figure if finish is None else finish
     meshes = {}
     for job in jobs:
         key = _mesh_key(job)
@@ -159,11 +166,9 @@ def write_mesh_report(output, jobs, comparison):
         ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
         ax.grid(alpha=.22)
         ax.legend(fontsize=7)
-    try:
-        fig.savefig(output / "ridge_mesh_quality.png", dpi=165)
-    finally:
-        plt.close(fig)
-    write_csv(output / "ridge_mesh_quality.csv", pd.DataFrame(rows))
+    render(fig, output / "ridge_mesh_quality.png")
+    if finish is None:
+        write_csv(output / "ridge_mesh_quality.csv", pd.DataFrame(rows))
 
     rows = (len(audits) + 1) // 2
     fig, axes = plt.subplots(rows, 2, figsize=(11, 3.15 * rows), squeeze=False, layout="constrained")
@@ -180,7 +185,4 @@ def write_mesh_report(output, jobs, comparison):
     for ax in list(axes.flat)[len(audits):]:
         ax.set_visible(False)
     fig.colorbar(color, ax=axes, label="Качество mean ratio")
-    try:
-        fig.savefig(output / "ridge_mesh_hotspots.png", dpi=165)
-    finally:
-        plt.close(fig)
+    render(fig, output / "ridge_mesh_hotspots.png")

@@ -1,57 +1,25 @@
 """One full-wave COMSOL solve per geometry and localized input profile."""
 
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 import os
+import re
 from tempfile import TemporaryDirectory
 from time import monotonic
 
 import numpy as np
 
-from ...artifacts import atomic_path
+from ...artifacts import atomic_path, file_hash
 from ...comsol_session import open_model, solve_study
 from ...mode_classification import read_cross_section
 from ..coupled.analysis import ridge_polygons
 from ..coupled.model import MODEL_PATH
-from .fields import Basis, power, reflect_x
-from .sections import (
-    FAMILIES, HEIGHT_UM, WAVELENGTH_UM, WIDTH_UM, basis, complex_data, coordinates,
-    isolated_mode, pair, sample_axes,
-)
+from .checkpoint import checkpoint_path, checkpoint_time, save_checkpoint
+from .modal_analysis import (FAMILIES, HEIGHT_UM, WAVELENGTH_UM, coordinates, profiles,
+                             project_sections, transition_profiles)
+from .sections import SOURCE, WIDTH_UM, check_materials, complex_data, equivalent_silica_hashes
 from .spatial import sample_transport
-
-
-@dataclass(frozen=True)
-class Profiles:
-    x: np.ndarray
-    y: np.ndarray
-    incoming: Basis
-    outgoing: Basis
-    weights: np.ndarray
-    beta: np.ndarray
-    modes: dict
-
-
-def profiles(sections, cross_width, family, side, mode_id, pair_ids):
-    x, y = sample_axes(cross_width)
-    area = (x[1] - x[0]) * (y[1] - y[0])
-    isolated, wide, narrow = sections
-    target = isolated_mode(isolated, family, mode_id, area)
-    inputs = pair(wide, family, pair_ids)
-    outputs = [mode for polarization in FAMILIES for mode in pair(narrow, polarization)]
-    incoming, outgoing = basis(inputs, area), basis(outputs, area)
-    target_e, target_h = target.electric, target.magnetic
-    if side == "right":
-        target_e, target_h = reflect_x(target_e, target_h)
-    weights, captured, localized = incoming.launch(target_e, target_h, side)
-    if captured < .90 or localized < .90:
-        raise ValueError(f"Портовый базис плохо воспроизводит заданное плечо: {captured=:.3f}, {localized=:.3f}")
-    beta = 2 * np.pi / (WAVELENGTH_UM * 1e-6) * np.array([item.candidate.neff.real for item in inputs])
-    return Profiles(x, y, incoming, outgoing, weights, beta, dict(
-        isolated=target.metadata(), incoming=[mode.metadata() for mode in inputs],
-        outgoing=[mode.metadata() for mode in outputs], capture_fraction=captured,
-        localization_fraction=localized,
-    ))
 
 
 def _interpolation(component, folder, tag, label, x, y, fields):
@@ -79,7 +47,7 @@ def _check_geometry(java, component, case):
     vertices = np.asarray(geom.getVertexCoord()).T * _geometry_unit(geom)
     length = float(java.param().evaluate("L_total"))
     half_width = java.param().evaluate("physical_width") / 2
-    if not np.isclose(half_width * 2e6, 8 + case["g_in"], atol=1e-8, rtol=0):
+    if not np.isclose(half_width * 2e6, 8 + max(case["g_in"], case["g_out"]), atol=1e-8, rtol=0):
         raise ValueError("Ширина физической области 3D отличается от сечений")
     source = list(component.selection("source_face").entities(2))
     geometry = read_cross_section(MODEL_PATH.parent, {"model": str(MODEL_PATH)})
@@ -114,7 +82,8 @@ def _set_ports(java, component, folder, fields):
         fields.incoming.electric, fields.beta, amplitudes, strict=True
     ), 1):
         tag = f"sbin{index}"
-        name = ("even", "odd")[index - 1]
+        entry = fields.modes["incoming"][index - 1]
+        name = f"{entry['family']} {'even' if entry['vector_parity'] > 0 else 'odd'}"
         mode = _interpolation(component, folder, tag, f"Input profile, vector {name}",
                               fields.x, fields.y, electric)
         expressions.append(mode)
@@ -122,12 +91,12 @@ def _set_ports(java, component, folder, fields):
             port = physics.feature("port1")
             port.active(True)
         else:
-            port = physics.feature().create("port2", "Port", 2)
-        port.label(f"Wide input, vector {name}")
+            port = physics.feature().create(f"port{index}", "Port", 2)
+        port.label(f"Input, vector {name}")
         port.selection().named("source_face")
         port.set("PortName", str(index))
         port.set("PortType", "UserDefined")
-        port.set("PortExcitation", "on")
+        port.set("PortExcitation", "on" if abs(amplitude) > 1e-12 else "off")
         port.set("E0", [mode[0], mode[1], f"-{mode[2]}"])
         java.param().set(f"sbbeta{index}", f"{beta:.16g}[1/m]")
         java.param().set(f"sbpin{index}", f"{abs(amplitude)**2:.16g}[W]")
@@ -168,17 +137,41 @@ def _output_variables(variables, fields, references):
         ))
 
 
-def _gui_results(java, component, folder, fields, input_modes, refined):
+def _gui_results(java, component, folder, fields, input_modes, refined, *, coarse_blr=False,
+                 coarse_ooc_mb=None, gmres_restart=None, coarse_solver=None,
+                 direct_solver=None, detailed_log=False):
     result = java.result()
     study = java.study("std1")
     study.setGenPlots(False)
     study.createAutoSequences("all")
     solution, = [str(tag) for tag in java.sol().tags() if java.sol(tag).isAttached()]
-    if refined:
-        stationary = java.sol(solution).feature("s1")
-        coarse = stationary.feature("i1").feature("mg1").feature("cs").feature("dDef")
+    stationary = java.sol(solution).feature("s1")
+    if detailed_log:
+        advanced = next((stationary.feature(tag) for tag in stationary.feature().tags()
+                         if stationary.feature(tag).getType() == "Advanced"), None)
+        if advanced is None:
+            advanced = stationary.feature().create("sblog", "Advanced")
+        advanced.set("convinfo", "detailed")
+    if direct_solver:
+        direct = stationary.feature("dDef")
+        direct.set("linsolver", direct_solver)
+        direct.set("ooc", "on")
+        direct.set("errorchk", "on")
+        stationary.feature("fc1").set("linsolver", "dDef")
+    if refined or coarse_blr or coarse_ooc_mb or gmres_restart or coarse_solver:
+        iterative = stationary.feature("i1")
+        if gmres_restart:
+            iterative.set("itrestart", str(gmres_restart))
+            iterative.set("eigk", str(min(15, gmres_restart // 2)))
+        coarse = iterative.feature("mg1").feature("cs").feature("dDef")
+        if coarse_solver:
+            coarse.set("linsolver", coarse_solver)
+        if coarse_blr:
+            coarse.set("mumpsblr", "on")
+            coarse.set("mumpsblrtol", 1e-8)
+    if refined or coarse_ooc_mb:
         coarse.set("ooc", "on")
-        memory_mb = os.environ.get("LNOI_COMSOL_OOC_MEMORY_MB")
+        memory_mb = coarse_ooc_mb or os.environ.get("LNOI_COMSOL_OOC_MEMORY_MB")
         if memory_mb:
             memory_mb = float(memory_mb)
             if not np.isfinite(memory_mb) or memory_mb <= 0:
@@ -254,30 +247,29 @@ def _sample(java, fields):
     data = complex_data(interp)[:, 0].reshape(6, len(z), len(fields.y), len(fields.x)).transpose(1, 0, 2, 3)
     if not np.isfinite(data).all():
         raise RuntimeError("В полях EWFD есть пропуски")
-    input_amp, input_flux, input_residual = fields.incoming.project(*np.split(data[0], 2))
-    output_amp, output_flux, output_residual = fields.outgoing.project(*np.split(data[1], 2))
-    incoming_e = np.einsum("m,mcyx->cyx", input_amp[0], fields.incoming.electric)
-    incoming_h = np.einsum("m,mcyx->cyx", input_amp[0], fields.incoming.magnetic)
-    left = fields.x < 0
-    input_left = power(incoming_e[..., left], incoming_h[..., left], fields.incoming.area)
-    input_forward = power(incoming_e, incoming_h, fields.incoming.area)
-
     gui = java.result().numerical().create("sbguicheck", "Global")
     gui.set("data", "sbsolution")
-    gui.set("expr", [f"comp1.sbamp{index}" for index in range(output_amp.size)])
-    gui_amp = complex_data(gui)[:, 0, 0].reshape(output_amp.shape)
+    projection = project_sections(data[:, :3], data[:, 3:], z, fields)
+    gui.set("expr", [f"comp1.sbamp{index}" for index in range(projection["amplitudes"].size)])
+    gui_amp = complex_data(gui)[:, 0, 0].reshape(projection["amplitudes"].shape)
     return dict(x_um=fields.x * 1e6, y_um=fields.y * 1e6, z_um=z * 1e6,
-                electric=data[:, :3], magnetic=data[:, 3:], input_amplitudes=input_amp,
-                expected_input=fields.weights * np.exp(-1j * fields.beta * z[0]),
-                input_flux_w=input_flux, input_residual_w=input_residual,
-                input_left_fraction=input_left / input_forward,
-                amplitudes=output_amp, gui_amplitudes=gui_amp, modal_power_w=abs(output_amp)**2,
-                total_flux_w=output_flux, residual_flux_w=output_residual,
-                phase_rad=np.angle(output_amp[0, 1::2] * output_amp[0, ::2].conj()))
+                electric=data[:, :3], magnetic=data[:, 3:], gui_amplitudes=gui_amp, **projection)
 
 
 def configure_geometry(model, case):
     java = model.java
+    component = java.component("comp1")
+    if case.get("transition") == "output":
+        case = dict(case, g_in=case["g_out"], g_out=case["g_in"], R1=case["R2"], R2=case["R1"],
+                    L_in=case["L_out"], L_out=case["L_in"])
+        model.parameter("physical_width", "8[um]+max(g_in,g_out)")
+        model.parameter("bend_angle", "2*asin(sqrt(abs(g_out-g_in)/(4*(R1+R2))))")
+        geometry = component.geom("geom1")
+        for tag, center in (("arc1", "x_in-R1"), ("arc2", "x_out+R2")):
+            arc = geometry.feature(tag)
+            arc.set("pos", [center, "0"])
+            arc.set("angle1", "-bend_angle")
+            arc.set("angle2", "0")
     for key in ("g_in", "g_out", "R1", "R2", "L_in", "L_out"):
         model.parameter(key, f"{case[key]:.16g}[um]")
     if case["mesh_scale"] != 1:
@@ -285,50 +277,268 @@ def configure_geometry(model, case):
         model.parameter("h_mesh_ln", f"{.22 * case['mesh_scale']:.16g}[um]")
     if "ln_hmax_um" in case:
         model.parameter("h_mesh_ln", f"{case['ln_hmax_um']:.16g}[um]")
-    _check_geometry(java, java.component("comp1"), case)
+    if "bulk_hmax_um" in case:
+        model.parameter("h_mesh_bulk", f"{case['bulk_hmax_um']:.16g}[um]")
+    _check_geometry(java, component, case)
 
 
-def execute(source, case, fields, folder, *, cores, export=None, recovery=None):
-    label = f"3D EWFD | {case['name']} | {case['family']} | {case['side']}"
-    with (
-        TemporaryDirectory(dir=folder) as temp,
-        open_model(source, cores=cores, label=label) as (client, model),
-    ):
-        java = model.java
-        component = java.component("comp1")
-        study = java.study("std1")
-        if list(java.study().tags()) != ["std1"] or list(study.feature().tags()) != ["freq"]:
-            raise ValueError("В модели ожидается только один Frequency Domain")
-        configure_geometry(model, case)
-        input_modes = _set_ports(java, component, Path(temp), fields)
-        _gui_results(java, component, Path(temp), fields, input_modes,
-                     case["mesh_scale"] < 1 or case.get("out_of_core", False))
-        study.label("Single geometry and localized input mode")
-        if export is not None:
-            with atomic_path(export) as temporary:
-                model.save(temporary)
-            return
+class SBendCoupler3D:
+    """The S-bend EWFD model with a localized, complex input profile."""
 
-        start = monotonic()
-        solve_study(client, model, str(study.label()), log=folder / "comsol.log", label=label)
-        try:
-            values = _sample(java, fields)
-            if case.get("spatial"):
-                values.update(sample_transport(java, _geometry_unit(component.geom("geom1"))))
-                values.update(output_basis_e=fields.outgoing.electric,
-                              output_basis_h=fields.outgoing.magnetic,
-                              output_beta_rad_m=np.asarray([
-                                  2 * np.pi * mode["neff_real"] / (WAVELENGTH_UM * 1e-6)
-                                  for mode in fields.modes["outgoing"]
-                              ]))
-        except Exception as error:
-            if recovery is not None:
-                try:
-                    with atomic_path(recovery) as temporary:
+    def __init__(self, model_path=SOURCE, *, name="reference", input_gap_um=3., output_gap_um=1.,
+                 radius_1_um=25., radius_2_um=25., input_length_um=3., output_length_um=3.,
+                 family="quasi-TE", side="left", mode_id=None, input_pair_ids=None, mesh_scale=1.,
+                 ln_hmax_um=None, bulk_hmax_um=None, out_of_core=False, spatial=None,
+                 transition=None, launch_parity=None, coarse_blr=False, coarse_ooc_mb=None,
+                 gmres_restart=None, coarse_solver=None, direct_solver=None, cores=4, workspace=None):
+        self.workspace = workspace
+        self.model_path = Path(model_path).resolve()
+        self.name = name
+        self.input_gap_um = input_gap_um
+        self.output_gap_um = output_gap_um
+        self.radius_1_um = radius_1_um
+        self.radius_2_um = radius_2_um
+        self.input_length_um = input_length_um
+        self.output_length_um = output_length_um
+        self.family = family
+        self.side = side
+        self.mode_id = mode_id
+        self.input_pair_ids = input_pair_ids
+        self.mesh_scale = mesh_scale
+        self.ln_hmax_um = ln_hmax_um
+        self.bulk_hmax_um = bulk_hmax_um
+        self.transition = transition
+        self.launch_parity = launch_parity
+        self.coarse_blr = coarse_blr
+        self.coarse_ooc_mb = coarse_ooc_mb
+        self.gmres_restart = gmres_restart
+        self.coarse_solver = coarse_solver
+        self.direct_solver = direct_solver
+        self.out_of_core = out_of_core
+        self.spatial = spatial
+        self.cores = cores
+
+    def open(self, *, label=""):
+        return open_model(self.model_path, cores=self.cores, label=label)
+
+    @classmethod
+    def from_case(cls, source, case, *, cores=4, workspace=None):
+        return cls(source, cores=cores, workspace=workspace, name=case["name"],
+                   input_gap_um=case["g_in"], output_gap_um=case["g_out"],
+                   radius_1_um=case["R1"], radius_2_um=case["R2"],
+                   input_length_um=case["L_in"], output_length_um=case["L_out"],
+                   family=case["family"], side=case["side"], mode_id=case["mode_id"],
+                   input_pair_ids=case["input_pair_ids"], mesh_scale=case["mesh_scale"],
+                   ln_hmax_um=case.get("ln_hmax_um"), bulk_hmax_um=case.get("bulk_hmax_um"),
+                   transition=case.get("transition"), launch_parity=case.get("launch_parity"),
+                   coarse_blr=case.get("coarse_blr", False),
+                   coarse_ooc_mb=case.get("coarse_ooc_mb"), gmres_restart=case.get("gmres_restart"),
+                   coarse_solver=case.get("coarse_solver"),
+                   direct_solver=case.get("direct_solver"),
+                   out_of_core=case.get("out_of_core", False),
+                   spatial=case.get("spatial"))
+
+    def settings(self):
+        if not isinstance(self.name, str) or re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", self.name) is None:
+            raise ValueError("Укажите имя S-изгиба строчными буквами, цифрами и дефисами")
+        parameters = dict(name=self.name, g_in=float(self.input_gap_um), g_out=float(self.output_gap_um),
+                          R1=float(self.radius_1_um), R2=float(self.radius_2_um),
+                          L_in=float(self.input_length_um), L_out=float(self.output_length_um),
+                          family=self.family, side=self.side, mode_id=self.mode_id,
+                          input_pair_ids=deepcopy(self.input_pair_ids), mesh_scale=float(self.mesh_scale))
+        if self.ln_hmax_um is not None:
+            parameters["ln_hmax_um"] = float(self.ln_hmax_um)
+        if self.bulk_hmax_um is not None:
+            parameters["bulk_hmax_um"] = float(self.bulk_hmax_um)
+        if self.transition is not None:
+            if self.transition not in ("input", "output") or (
+                self.launch_parity not in ((1, -1, None) if self.transition == "output" else (None,))
+            ):
+                raise ValueError("Укажите направление перехода и чётность при возбуждении узкой пары")
+            parameters.update(transition=self.transition, launch_parity=self.launch_parity)
+        if self.out_of_core:
+            parameters["out_of_core"] = True
+        if self.coarse_blr:
+            parameters["coarse_blr"] = True
+        if self.coarse_ooc_mb is not None:
+            if not np.isfinite(self.coarse_ooc_mb) or self.coarse_ooc_mb <= 0:
+                raise ValueError("Лимит памяти грубого решателя должен быть положительным")
+            parameters["coarse_ooc_mb"] = float(self.coarse_ooc_mb)
+        if self.gmres_restart is not None:
+            if type(self.gmres_restart) is not int or self.gmres_restart < 4:
+                raise ValueError("Длина цикла GMRES должна быть целым числом от 4")
+            parameters["gmres_restart"] = self.gmres_restart
+        if self.coarse_solver is not None:
+            if self.coarse_solver not in ("mumps", "pardiso"):
+                raise ValueError("Грубый решатель должен быть mumps или pardiso")
+            parameters["coarse_solver"] = self.coarse_solver
+        if self.direct_solver is not None:
+            if self.direct_solver not in ("mumps", "pardiso"):
+                raise ValueError("Прямой решатель должен быть mumps или pardiso")
+            parameters["direct_solver"] = self.direct_solver
+        if self.spatial is not None:
+            parameters["spatial"] = self.spatial
+        sizes = [parameters[key] for key in ("g_in", "g_out", "R1", "R2", "L_in", "L_out", "mesh_scale")]
+        sizes.extend(parameters[key] for key in ("ln_hmax_um", "bulk_hmax_um") if key in parameters)
+        if not np.isfinite(sizes).all() or min(sizes) <= 0 or self.input_gap_um <= self.output_gap_um:
+            raise ValueError("Укажите положительные размеры и входной зазор больше выходного")
+        if self.family not in FAMILIES or self.side not in ("left", "right"):
+            raise ValueError("Укажите quasi-TE или quasi-TM и сторону left или right")
+        return parameters
+
+    def configure(self, model):
+        configure_geometry(model, self.settings())
+
+    @property
+    def cross_width_um(self):
+        return 8. + self.input_gap_um
+
+    def _check_sections(self, sections):
+        if any(section is None for section in sections):
+            raise ValueError("Передайте изолированное плечо, широкое и узкое сечения")
+        expected = ((self.input_gap_um, True), (self.input_gap_um, False), (self.output_gap_um, False))
+        reference = {key: value for key, value in sections[0].settings.items()
+                     if key not in ("gap_um", "isolated", "silica")}
+        allowed_silica = equivalent_silica_hashes()
+        for section, (gap, isolated) in zip(sections, expected, strict=True):
+            silica = section.settings.get("silica")
+            if silica not in allowed_silica or section.settings != dict(reference, gap_um=gap, isolated=isolated,
+                                                                       silica=silica):
+                raise ValueError("Сечения не соответствуют геометрии или рассчитаны с разными настройками")
+        if reference["cross_width_um"] != self.cross_width_um:
+            raise ValueError("Для трёх сечений нужна общая ширина сетки S-изгиба")
+
+    def build_profiles(self, sections=None, cross_width_um=None, *, isolated=None, wide=None, narrow=None):
+        if sections is not None:
+            return profiles(sections, cross_width_um, self.family, self.side, self.mode_id, self.input_pair_ids)
+        sections = (isolated, wide, narrow)
+        self._check_sections(sections)
+        modes = [section.modes for section in sections]
+        if self.transition is None:
+            fields = profiles(modes, self.cross_width_um, self.family, self.side, self.mode_id, self.input_pair_ids)
+        else:
+            fields = transition_profiles(modes, self.cross_width_um, self.family, self.side,
+                                         self.transition, self.launch_parity)
+        for array in (fields.x, fields.y, fields.weights, fields.beta, fields.incoming.electric,
+                      fields.incoming.magnetic, fields.outgoing.electric, fields.outgoing.magnetic):
+            array.setflags(write=False)
+        return replace(fields, sections=sections, excitation=self._excitation())
+
+    def _excitation(self):
+        return (self.family, self.side, self.mode_id, tuple(self.input_pair_ids or ()),
+                self.transition, self.launch_parity)
+
+    def _cached_case(self, fields):
+        if self.workspace is None or len(fields.sections) != 3:
+            raise ValueError("Укажите Workspace и соберите Profiles из трёх SectionFields")
+        snapshot = self.from_case(self.model_path, self.settings(), cores=self.cores, workspace=self.workspace)
+        snapshot._check_sections(fields.sections)
+        if fields.excitation != snapshot._excitation():
+            raise ValueError("Профиль собран с другим выбором поляризации, стороны или мод")
+        cache = self.workspace.comsol_results
+        location = cache.sbend(snapshot.settings(), file_hash(snapshot.model_path),
+                               [section.settings for section in fields.sections])
+        checksums = tuple(section.sha256 for section in fields.sections)
+        return snapshot, cache, location, checksums
+
+    def prepare_mph(self, fields, folder=None, destination=None):
+        if folder is not None:
+            if destination is None:
+                raise ValueError("Укажите путь для подготовленной MPH")
+            self._execute(fields, folder, export=destination)
+            return destination
+        snapshot, cache, location, checksums = self._cached_case(fields)
+        return cache.prepare_sbend(location, checksums, fields.modes,
+                                   lambda folder, path: snapshot._execute(fields, folder, export=path))
+
+    def solve(self, fields, folder=None, *, recovery=None):
+        if folder is not None:
+            if self.workspace is not None and not self.workspace.allow_compute:
+                raise PermissionError("Workspace запрещает новый расчёт Frequency Domain")
+            return self._execute(fields, folder, recovery=recovery)
+        snapshot, cache, location, checksums = self._cached_case(fields)
+        return cache.solve_sbend(location, checksums, fields.modes,
+                                lambda folder, path: snapshot._execute(fields, folder, recovery=path),
+                                allow_compute=self.workspace.allow_compute)
+
+    def _execute(self, fields, folder, *, export=None, recovery=None):
+        case = self.settings()
+        if fields.sections:
+            check_materials(self.model_path, fields.sections[0].template_path)
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        label = f"3D EWFD | {case['name']} | {case['family']} | {case['side']}"
+        checkpoint = (checkpoint_path(recovery, fields.sections)
+                      if self.transition is not None and recovery is not None and export is None else None)
+        prior_solve_s = checkpoint_time(checkpoint)
+        resume = prior_solve_s is not None
+        if resume:
+            print(f"Повторяю выгрузку из решённой модели: {checkpoint}", flush=True)
+        with (
+            TemporaryDirectory(dir=folder) as temp,
+            (open_model(checkpoint, cores=self.cores, label=label) if resume else self.open(label=label)) as (client, model),
+        ):
+            java = model.java
+            component = java.component("comp1")
+            solve_s = prior_solve_s
+            if not resume:
+                study = java.study("std1")
+                if list(java.study().tags()) != ["std1"] or list(study.feature().tags()) != ["freq"]:
+                    raise ValueError("В модели ожидается только один Frequency Domain")
+                configure_geometry(model, case)
+                input_modes = _set_ports(java, component, Path(temp), fields)
+                _gui_results(java, component, Path(temp), fields, input_modes,
+                             case["mesh_scale"] < 1 or case.get("out_of_core", False),
+                             coarse_blr=self.coarse_blr, coarse_ooc_mb=self.coarse_ooc_mb,
+                             gmres_restart=self.gmres_restart, coarse_solver=self.coarse_solver,
+                             direct_solver=self.direct_solver,
+                             detailed_log=self.transition is not None)
+                study.label("Single geometry and localized input mode")
+                if export is not None:
+                    with atomic_path(export) as temporary:
                         model.save(temporary)
-                except Exception as save_error:
-                    error.add_note(f"Не удалось сохранить контрольный MPH: {save_error}")
-            raise
-        elements = component.mesh("mesh1").getNumElem()
-        return dict(values, elements=int(elements), elapsed_s=monotonic() - start,
-                    dof=int(java.sol("sol1").getSize()[0]))
+                    return
+
+                start = monotonic()
+                solve_study(client, model, str(study.label()), log=folder / "comsol.log", label=label)
+                solve_s = monotonic() - start
+                if self.transition is not None:
+                    print(f"EWFD_SOLVE_FINISHED {solve_s:.1f} s", flush=True)
+                if checkpoint is not None:
+                    try:
+                        save_checkpoint(checkpoint, model, solve_s)
+                    except (OSError, RuntimeError) as error:
+                        print(f"Не сохранён контрольный MPH ({error}). Продолжаю выгрузку полей.", flush=True)
+
+            start_export = monotonic()
+            try:
+                values = _sample(java, fields)
+                if case.get("spatial"):
+                    values.update(sample_transport(java, _geometry_unit(component.geom("geom1")),
+                                                   keep_magnetic=self.transition is not None))
+                    values.update(output_basis_e=fields.outgoing.electric,
+                                  output_basis_h=fields.outgoing.magnetic,
+                                  output_beta_rad_m=np.asarray([
+                                      2 * np.pi * mode["neff_real"] / (WAVELENGTH_UM * 1e-6)
+                                      for mode in fields.modes["outgoing"]
+                                  ]))
+                if self.transition is not None:
+                    params = java.param()
+                    references = (0., params.evaluate("z_bend_end")) if self.transition == "input" else (
+                        params.evaluate("L_in"), params.evaluate("L_total")
+                    )
+                    values.update(reference_z_um=np.array(references) * 1e6,
+                                  mesh_min_quality=float(component.mesh("mesh1").getMinQuality("tet")))
+            except Exception as error:
+                if recovery is not None and (checkpoint is None or not checkpoint.with_suffix(".json").is_file()):
+                    try:
+                        with atomic_path(recovery) as temporary:
+                            model.save(temporary)
+                    except Exception as save_error:
+                        error.add_note(f"Не удалось сохранить контрольный MPH: {save_error}")
+                raise
+            elements = component.mesh("mesh1").getNumElem()
+            export_s = monotonic() - start_export
+            return dict(values, elements=int(elements), elapsed_s=solve_s + export_s,
+                        solve_s=solve_s, export_s=export_s,
+                        dof=int(java.sol("sol1").getSize()[0]))

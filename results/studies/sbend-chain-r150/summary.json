@@ -1,0 +1,26 @@
+{
+  "l_pi_um": 49.07833338569513,
+  "first_cross_maximum_um": 34.04286960267569,
+  "first_cross_te_w": 1.0409959049722042,
+  "first_cross_te_round_trips_w": 1.0411680448080805,
+  "round_trip_max_power_delta_w": 0.003963250768082238,
+  "independent_max_amplitude_error": {
+    "mirror-te": 0.11130659569061183
+  },
+  "reciprocity_max_amplitude_error": 0.1568990217722349,
+  "wide_power_orthogonality_error": 1.7763568394002505e-15,
+  "narrow_power_orthogonality_error": 0.00011759139658599193,
+  "input_launch_max_overlap": 0.14179031183778246,
+  "output_arm_localization": {
+    "TE left": 0.9949578339510746,
+    "TE right": 0.9949578335859212,
+    "TM left": 0.9975280468683154,
+    "TM right": 0.9975280452968897
+  },
+  "peak_guided_power_w": 1.0832676040125357,
+  "max_window_closure_w": 0.06467920491040725,
+  "mesh_max_power_delta_w": 0.021412643911292273,
+  "mesh_te_phase_delta_rad": -0.0024944340895483017,
+  "mesh_te_phase_comparable": true,
+  "mesh_agrees": false
+}

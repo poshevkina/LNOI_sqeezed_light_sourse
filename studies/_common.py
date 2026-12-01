@@ -41,7 +41,8 @@ def study_main(description, run, *, points, results_root, comsol_run=None, requi
     parser.add_argument("--results-root", type=Path, default=results_root, help="Корень отчётов и кэша")
     parser.add_argument("--points", type=int, default=points, help="Размер частотной сетки")
     if prepare_comsol is not None:
-        source.add_argument("--solve", action="store_true", help="Досчитать недостающие точки в COMSOL")
+        source.add_argument("--solve-2d", "--solve", dest="solve_2d", action="store_true",
+                            help="Досчитать недостающие 2D-поля в COMSOL")
         source.add_argument("--dry-run", action="store_true", help="Показать точки и состояние кэша")
     args = parser.parse_args()
     if args.points < 5:
@@ -49,8 +50,11 @@ def study_main(description, run, *, points, results_root, comsol_run=None, requi
     use("Agg")
     try:
         if prepare_comsol is not None and not (args.comsol_dir or args.comsol_run or comsol_run):
-            prepared = prepare_comsol(args.results_root, solve=args.solve, dry_run=args.dry_run)
+            prepared = prepare_comsol(args.results_root, solve=args.solve_2d, dry_run=args.dry_run)
             if args.dry_run:
+                return
+            if args.solve_2d:
+                print(f"RESULT_DIR={prepared.run_dir.resolve()}", flush=True)
                 return
             source = prepared.run_dir
         else:

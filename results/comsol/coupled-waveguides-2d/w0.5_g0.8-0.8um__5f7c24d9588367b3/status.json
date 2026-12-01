@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "status",
+    "references": {}
+  },
   "state": "failed",
   "widths": {
     "g_0.8": "failed"

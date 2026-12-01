@@ -4,6 +4,7 @@ from .storage import analysis_root
 import json
 from pathlib import Path
 
+from .case_cache import SpectrumCache
 from .interpolation_study import source_signature
 from .polynomial import fit_study
 from .saved_modes import inspect_modes
@@ -13,30 +14,30 @@ from .sweep import PulseConfig, run_sweep
 DEGREE = 6
 
 
-def single_directory(run_dir, points=1501, degree=6):
+def single_directory(run_dir, points=1501, degree=6, *, profile="main"):
     if type(degree) is not int or not 1 <= degree <= 6:
         raise ValueError("Степень должна быть целым числом от 1 до 6")
-    return analysis_root(run_dir)/"single"
+    return analysis_root(run_dir, profile=profile)/"single"
 
 
-def saved_single_is_current(run_dir, inspection, points=1501, degree=6, *, require_overview=True):
-    path = single_directory(run_dir, points, degree) / "settings.json"
+def saved_single_is_current(run_dir, inspection, points=1501, degree=6, *, require_overview=True, profile="main"):
+    path = single_directory(run_dir, points, degree, profile=profile) / "settings.json"
     if not path.is_file():
         return False
     saved = json.loads(path.read_text(encoding="utf-8"))
     return (saved.get("state") == "complete" and saved.get("degree") == degree
             and (not require_overview or (saved.get("layout_version") == 4
-                 and (single_directory(run_dir, points, degree) / "figures/jsi_overview.png").is_file()))
+                 and (single_directory(run_dir, points, degree, profile=profile) / "figures/jsi_overview.png").is_file()))
             and saved.get("points") == points and saved.get("tracking") == inspection.tracking
             and saved.get("anchor_solnums") == inspection.anchor_solnums
             and saved.get("source_signature") == source_signature(run_dir))
 
 
-def run_single_study(run_dir, *, points=1501, tracking=None, anchor_solnums=None, degree=6):
+def run_single_study(run_dir, *, points=1501, tracking=None, anchor_solnums=None, degree=6, profile="main"):
     """Fit and calculate JSI/K only for the selected degree, all confirmed widths and PUMP modes."""
     run_dir = Path(run_dir)
-    output = single_directory(run_dir, points, degree)
-    inspection = inspect_modes(run_dir, output_dir=output, tracking=tracking, anchor_solnums=anchor_solnums)
+    output = single_directory(run_dir, points, degree, profile=profile)
+    inspection = inspect_modes(run_dir, output_dir=output, tracking=tracking, anchor_solnums=anchor_solnums, profile=profile)
     manifest = json.loads((run_dir / "config.json").read_text(encoding="utf-8-sig"))
     settings = dict(state="running", degree=degree, layout_version=4, fit_coordinate="omega_rad_per_fs", points=points,
                     tracking=inspection.tracking, anchor_solnums=inspection.anchor_solnums,
@@ -89,14 +90,13 @@ def plot_jsi_overview(plots, cases, pulse, degree, widths):
         plt.close(fig)
 
 
-def refresh_single_overview(run_dir, inspection, points=1501, degree=6):
+def refresh_single_overview(run_dir, inspection, points=1501, degree=6, *, profile="main"):
     """Redraw the figure using existing NPZ files only; never calculate spectra here."""
     import numpy as np
-    from .sweep import _cache_path
     if not saved_single_is_current(run_dir, inspection, points, degree, require_overview=False):
         raise ValueError("Нет актуальных численных данных. Выполни раздел 5 с RUN_STUDY=True.")
     run_dir = Path(run_dir)
-    output = single_directory(run_dir, points, degree)
+    output = single_directory(run_dir, points, degree, profile=profile)
     manifest = json.loads((run_dir / "config.json").read_text(encoding="utf-8-sig"))
     complete = {width: bands for width, bands in inspection.modes.items()
                 if all(band in bands for band in ("PUMP", "IS"))}
@@ -108,11 +108,11 @@ def refresh_single_overview(run_dir, inspection, points=1501, degree=6):
     for width, mapping in study.pump_map.items():
         cases[width] = {degree: {}}
         for label, block in mapping.items():
-            path = _cache_path(output / "cache", study, width, degree, block, pulse,
+            path = SpectrumCache.sweep_path(output / "cache", study, width, degree, block, pulse,
                                manifest.get("length_m", .12), False)
             if not path.is_file():
                 raise FileNotFoundError("Нет кэша JSI. Выполни раздел 5 с RUN_STUDY=True: " + str(path))
-            with np.load(path, allow_pickle=False) as saved:
+            with SpectrumCache.open_arrays(path) as saved:
                 cases[width][degree][label] = dict(cache_path=path, K=float(saved["K"]))
     plots = StudyPlots(study, output / "figures", max_plot_points=451, show=False)
     plot_jsi_overview(plots, cases, pulse, degree, manifest["widths_um"])

@@ -42,6 +42,13 @@ class DispersionStudy:
     def pump_labels(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(label for modes in self.pump_map.values() for label in modes))
 
+    def triplet(self, width, degree, pump_mode):
+        branches = (("PUMP", pump_mode), ("IS", self.signal_mode), ("IS", self.idler_mode))
+        modes = tuple(self.raw[width][band][index] for band, index in branches)
+        fits = tuple(self.fits[width][degree][band][index] for band, index in branches)
+        return modes, fits
+
+
 
 def load_study(
     base: Path,

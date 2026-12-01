@@ -1,21 +1,17 @@
 """Compare K across widths by local PUMP rank and one polynomial degree."""
 
 from pathlib import Path
-import sys
 
 
-if __package__ in (None, ""):
-    # Direct execution puts the studies directory on the import path.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-
-from linbo3.artifacts import read_json, utc_now, write_json
+from linbo3.artifacts import read_json, utc_now, write_manifest
 from linbo3.interpolation_plots import plot_k_by_width
 from linbo3.interpolation_study import source_signature
 from linbo3.polynomial import fit_study
 from linbo3.saved_modes import BANDS, inspect_modes
 from linbo3.single_degree import plot_jsi_overview
-from linbo3.study_output import publish_study, report_metadata
+from linbo3.storage import ReportStore
+from linbo3.workspace import Workspace
 from linbo3.study_plots import StudyPlots
 from linbo3.sweep import PulseConfig, run_sweep
 from studies._common import PROJECT_ROOT, study_main
@@ -36,11 +32,12 @@ ANCHOR_SOLNUMS = None
 
 def run(source, results_root, *, points=POINTS):
     source = Path(source)
-    output = Path(results_root) / "studies" / STUDY_NAME
+    workspace = Workspace(PROJECT_ROOT, results_root=results_root, allow_compute=True)
+    output = workspace.reports.path(STUDY_NAME)
     manifest = read_json(source / "config.json")
     pulse = PulseConfig(PULSE_FS, HALF_WINDOW, points)
     started_at = utc_now()
-    with publish_study(output) as work:
+    with workspace.reports.publish(STUDY_NAME) as work:
         inspection = inspect_modes(source, output_dir=work, tracking=TRACKING, anchor_solnums=ANCHOR_SOLNUMS)
         raw = {width: bands for width, bands in inspection.modes.items() if all(band in bands for band in BANDS)}
         if not raw:
@@ -49,7 +46,7 @@ def run(source, results_root, *, points=POINTS):
             raise ValueError("Нет ширин с подтверждёнными PUMP и IS. " + diagnostics)
         study = fit_study(raw, degrees=(DEGREE,), signal_mode=SIGNAL_MODE, idler_mode=IDLER_MODE,
                           pump_wavelength_um=manifest.get("pump_wavelength_um", .775))
-        sweep = run_sweep(study, pulse, work, length_m=manifest.get("length_m", .12), cache_root=results_root)
+        sweep = run_sweep(study, pulse, work, length_m=manifest.get("length_m", .12), workspace=workspace)
         method = f"poly{DEGREE}"
         summary = sweep.summary.assign(method=method).merge(
             study.mode_matching[["width_um", "pump_mode", "pump_rank"]],
@@ -60,13 +57,13 @@ def run(source, results_root, *, points=POINTS):
         plots.plot_dispersion_by_width()
         plot_k_by_width(work / "k_by_width.png", summary, [method], sorted(manifest["widths_um"]))
         plot_jsi_overview(plots, sweep.cases, pulse, DEGREE, manifest["widths_um"])
-        settings = report_metadata(
+        settings = ReportStore.metadata(
             source, work, degree=DEGREE, pulse_fs=PULSE_FS, half_window=HALF_WINDOW, points=points,
             signal_mode=SIGNAL_MODE, idler_mode=IDLER_MODE,
             tracking=inspection.tracking, anchor_solnums=inspection.anchor_solnums,
             source_signature=source_signature(source), state="complete", completed_at=utc_now(),
         )
-        write_json(work / "settings.json", {**settings, "started_at": started_at})
+        write_manifest(work / "settings.json", {**settings, "started_at": started_at})
     return output
 
 

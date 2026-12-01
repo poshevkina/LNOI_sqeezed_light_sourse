@@ -1,0 +1,6 @@
+{
+  "mesh_max_power_delta_w": 0.021412643911292273,
+  "mesh_te_phase_delta_rad": -0.0024944340895483017,
+  "mesh_te_phase_comparable": true,
+  "mesh_agrees": false
+}

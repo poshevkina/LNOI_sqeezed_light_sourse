@@ -6,13 +6,13 @@ import os
 import numpy as np
 import pandas as pd
 
+from .case_cache import SpectrumCache
 from .frequency import LIGHT_SPEED_M_PER_FS
 from .modes import track_modes
 from .saved_modes import field_path, load_pair
 from .mode_classification import classify_field, read_cross_section
 from .spatial_workflow import _identity, spatial_saved_is_current
-from .cached_spectra import cached_case
-from .spectral_projections import saved_sum_frequency, sum_frequency_distribution
+from .spdc import sum_frequency_distribution
 
 
 def contribution_interval(omega_sum, mass, fraction=.99):
@@ -71,10 +71,10 @@ def audit_pump_hybridization(run_dir,spatial,output,*,points=1501,fraction=.99,m
             if len(part)!=1:raise ValueError(f'Неоднозначные данные JSI: w={width:g}, {label}')
             case=part.iloc[0]
             if int(case.N_POINTS)!=points:raise ValueError('Сетка JSI не соответствует STUDY_POINTS')
-            path, pulse = cached_case(cache, spatial, width, label, part, manifest, points)
+            path, pulse = SpectrumCache.reported_case(cache, spatial, width, label, part, manifest, points)
             paths.append(path)
-            with np.load(path,allow_pickle=False) as saved:
-                omega,mass=saved_sum_frequency(saved)
+            with SpectrumCache.open_arrays(path) as saved:
+                omega,mass=SpectrumCache.sum_frequency(saved)
             low,high,actual=contribution_interval(omega,mass,fraction)
             lambda_min,lambda_max=constant/high,constant/low
             meta=spatial.modes.loc[spatial.modes.width_um.eq(width)&spatial.modes.pump_label.eq(label)].iloc[0]

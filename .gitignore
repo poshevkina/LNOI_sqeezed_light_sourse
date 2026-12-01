@@ -6,6 +6,8 @@
 /archive/
 __pycache__/
 *.py[cod]
+*.egg-info/
+/.artifact-migration/
 .ipynb_checkpoints/
 .venv/
 venv/
@@ -30,7 +32,10 @@ Thumbs.db
 # Local COMSOL snapshots and field arrays. Reports and run metadata can be committed.
 /results/**/*.mph
 /results/comsol/**/*.npz
+/results/comsol/sbend/*/tmp*/
+/results/comsol/sbend/exports/recovery/*.json
 /results/verification/**/*.npz
+/results/studies/sbend-chain-r150/matrices.npz
 
 # Local COMSOL models, derived templates and custom Desktop exports.
 /linbo3/comsol_models/coupled/coupled_waveguides_2d_clean.mph

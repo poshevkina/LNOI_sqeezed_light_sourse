@@ -1,18 +1,11 @@
 """Calculate spatially classified SPDC for one pump duration."""
 
-from pathlib import Path
-import sys
-
-
-if __package__ in (None, ""):
-    # Direct execution puts the studies directory on the import path.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from linbo3.artifacts import utc_now, write_json
+from linbo3.artifacts import utc_now, write_manifest
 from linbo3.marginal_spectra import plot_marginal_spectra
 from linbo3.pump_hybridization import audit_pump_hybridization
 from linbo3.spatial_workflow import plot_spatial_dispersion, plot_spatial_jsi, plot_spatial_k, write_spatial_sweep
-from linbo3.study_output import publish_study, report_metadata
+from linbo3.storage import ReportStore
+from linbo3.workspace import Workspace
 from linbo3.sweep import PulseConfig
 from studies._common import PROJECT_ROOT, classify_spatial, study_main
 
@@ -32,13 +25,17 @@ CLASSIFICATION = dict(imag_limit=1e-6, polarization_threshold=.9, peak_prominenc
 TRACKING = dict(imag_limit=1e-6, min_overlap=.9, min_margin=.1)
 
 
-def run(source, results_root, *, points=POINTS):
-    output = Path(results_root) / "studies" / STUDY_NAME
-    pulse = PulseConfig(PULSE_FS, HALF_WINDOW, points)
+def run(source, results_root, *, points=POINTS, degree=DEGREE, signal_label=SIGNAL_LABEL, idler_label=IDLER_LABEL,
+        classification=None, tracking=None, pulse_fs=PULSE_FS, half_window=HALF_WINDOW):
+    classification = CLASSIFICATION if classification is None else classification
+    tracking = TRACKING if tracking is None else tracking
+    workspace = Workspace(PROJECT_ROOT, results_root=results_root, allow_compute=True)
+    output = workspace.reports.path(STUDY_NAME)
+    pulse = PulseConfig(pulse_fs, half_window, points)
     started_at = utc_now()
-    with publish_study(output) as work:
-        spatial = classify_spatial(source, work, degree=DEGREE, signal_label=SIGNAL_LABEL,
-                                   idler_label=IDLER_LABEL, classification=CLASSIFICATION, tracking=TRACKING)
+    with workspace.reports.publish(STUDY_NAME) as work:
+        spatial = classify_spatial(source, work, degree=degree, signal_label=signal_label,
+                                   idler_label=idler_label, classification=classification, tracking=tracking)
         sweep, summary = write_spatial_sweep(source, spatial, pulse, work, cache_root=results_root)
         audit = audit_pump_hybridization(source, spatial, work, points=points,
                                         fraction=SPECTRAL_FRACTION, mixing_limit=MIXING_LIMIT)
@@ -49,12 +46,12 @@ def run(source, results_root, *, points=POINTS):
         summary.merge(audit.cases[["width_um", "pump_label", "pump_interval_hybrid", "checked_points", "status"]],
                       on=["width_um", "pump_label"], validate="one_to_one").to_csv(work / "spdc_and_hybridization.csv",
                                                                                   index=False)
-        settings = report_metadata(
-            source, work, identity=audit.identity, pulse_fs=PULSE_FS, half_window=HALF_WINDOW,
-            points=points, classification=CLASSIFICATION, spectral_fraction=SPECTRAL_FRACTION,
+        settings = ReportStore.metadata(
+            source, work, identity=audit.identity, pulse_fs=pulse_fs, half_window=half_window,
+            points=points, classification=classification, spectral_fraction=SPECTRAL_FRACTION,
             mixing_limit=MIXING_LIMIT, state="complete", completed_at=utc_now(),
         )
-        write_json(work / "settings.json", {**settings, "started_at": started_at})
+        write_manifest(work / "settings.json", {**settings, "started_at": started_at})
     return output
 
 

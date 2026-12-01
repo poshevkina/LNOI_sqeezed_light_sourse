@@ -8,10 +8,12 @@
 супермоды широкого входа. Выходной торец и боковые стороны поглощаются PML.
 [Исходная модель MPH](../linbo3/comsol_models/sbend/lnoi_sbend_coupler.mph)
 
+[Связка двух переходов R150 и прямой пары](sbend-chain.md)
+
 ## Где что лежит
 
 - `linbo3/comsol_models/sbend/` содержит исходный MPH и адаптер модели. Как и у одиночного 2D-волновода, настройки модели применяет адаптер, а серии параметров задаются снаружи.
-- Ручные пользовательские EWFD/Beam Envelopes модели находятся вне проекта. Сценарии не читают и не изменяют их. Технические экспорты `--prepare-mph` и recovery находятся внутри выбранного `results/comsol/sbend/exports/`.
+- Для ручной проверки в Desktop есть две модели R25 со встроенными профилями. [quasi-TE](../linbo3/comsol_models/sbend/desktop/r25-quasi-te-left.mph) · [quasi-TM](../linbo3/comsol_models/sbend/desktop/r25-quasi-tm-left.mph). Технические экспорты `--prepare-mph` и файлы восстановления лежат внутри выбранного `results/comsol/sbend/exports/`.
 - `studies/sbend_coupler.py` читает `run_config_sbend.json` или `run_config_sbend_radii.json`, назначает ID задач и собирает отчёты. ID зависит от содержимого исходника, параметров задачи и настроек 2D-сечений.
 - `field_maps/` содержит локальные профили 2D-мод. В `results/comsol/sbend/` лежат численные результаты, манифесты, журналы и сохранённая диагностика сетки. Старые `sbend.mph` в этих папках остаются локальными и игнорируются Git. Для чтения результатов используются NPZ и JSON.
 - `results/studies/sbend/` и `results/studies/sbend-radii/` содержат отчёты и графики, доступные после клонирования. Ссылки на NPZ в сводках ведут к локальному кэшу полей.
@@ -30,12 +32,14 @@
 
 ```powershell
 python -m studies.sbend_coupler --dry-run
+python -m studies.sbend_coupler --solve-2d
 python -m studies.sbend_coupler --solve
 python -m studies.sbend_coupler --solve --verify
 python -m studies.sbend_coupler --verify
 ```
 
-`--solve` решает только отсутствующие 3D-задачи. Python открывает исходный
+`--solve-2d` рассчитывает недостающие E/H для выбранных случаев. `--solve`
+решает отсутствующие 3D-задачи после подготовки E/H. Python открывает исходный
 MPH, выставляет геометрию, сетку и входные порты в памяти, затем сохраняет
 поля и амплитуды в `results/comsol/sbend/<ID задачи>/sections.npz`.
 Вызов без флагов действия публикует отчёт по кэшу. При `--verify`
@@ -58,7 +62,10 @@ Python добавляет правый вход для первой левой �
 
 ## Проверка в COMSOL Desktop
 
-Для проверки автоматически подготовленного случая используйте `--prepare-mph`. Он создаёт технический экспорт внутри results. Внешние ручные пользовательские модели — самостоятельные средства сравнения и могут иметь другую физическую постановку.
+Для проверки автоматически подготовленного случая используйте `--prepare-mph` с готовыми 2D-сечениями.
+Он создаёт технический экспорт внутри results. Если E/H ещё не сохранены, выполните
+`python -m studies.sbend_coupler --solve-2d` с тем же конфигом и фильтрами.
+Внешние ручные пользовательские модели — самостоятельные средства сравнения и могут иметь другую физическую постановку.
 
 1. Открой файл в COMSOL 6.4. В **Definitions → Functions** доступны встроенные
    комплексные профили. Реальная и мнимая части записаны отдельными
@@ -107,3 +114,59 @@ python -m studies.sbend_coupler --config run_config_sbend_radii.json --case r15 
 потока и потока поля, реконструированного по комплексу амплитуд.
 Для 3D-проекции магнитное поле восстанавливается из ротора решённого
 поля `E` с единичной относительной магнитной проницаемостью в физической области.
+## Инспекция одного случая из Python
+
+В [сценарии одного случая](../studies/sbend_walkthrough.py) измените размеры в мкм, поляризацию,
+сторону возбуждения и при необходимости ID решений. По умолчанию выбран `reference` с левым
+входом quasi-TE. После `pip install -e .` команду можно вызвать из любой рабочей папки.
+Последовательность физических вызовов видна в [исследовании](../studies/sbend_coupler.py).
+
+```powershell
+python -m studies.sbend_walkthrough
+python -m studies.sbend_walkthrough --inspect-fields
+python -m studies.sbend_walkthrough --solve-2d
+python -m studies.sbend_walkthrough --prepare-mph
+python -m studies.sbend_walkthrough --solve
+python -m studies.sbend_walkthrough --project
+```
+
+- Запуск без флагов и `--dry-run` показывают готовность трёх E/H-сечений и готовность 3D-выгрузки. COMSOL при этом закрыт.
+- `--inspect-fields` читает готовые сечения и показывает ID, `n_eff`, выбор мод и комплексные коэффициенты возбуждения.
+- `--solve-2d` разрешает расчёт недостающих 2D-сечений.
+- `--prepare-mph` готовит MPH для Desktop на основе готовых E/H. Если их нет, сначала выполните `--solve-2d`.
+- `--solve` разрешает только 3D Frequency Domain с готовыми комплексными E/H.
+- `--project` запускает только Python-разложение сохранённых E/H. Оно выводит четыре комплексные
+  амплитуды для каждого направления: quasi-TE симметричная и антисимметричная, quasi-TM симметричная
+  и антисимметричная. Используется векторная чётность.
+
+```python
+from pathlib import Path
+
+from linbo3.comsol_models import CoupledWaveguides2D, SBendCoupler3D
+from linbo3.workspace import Workspace
+
+workspace = Workspace(Path.cwd())
+bend = SBendCoupler3D(workspace=workspace)
+pair = CoupledWaveguides2D(workspace=workspace)
+grid = dict(cross_width_um=bend.cross_width_um)
+isolated = pair.section_fields(gap_um=bend.input_gap_um, isolated=True, **grid)
+wide = pair.section_fields(gap_um=bend.input_gap_um, **grid)
+narrow = pair.section_fields(gap_um=bend.output_gap_um, **grid)
+profiles = bend.build_profiles(isolated=isolated, wide=wide, narrow=narrow)
+result = bend.solve(profiles)
+```
+
+Запустите этот фрагмент из корня проекта или подставьте путь к проекту в `Workspace`.
+Все три сечения используют одну ширину поперечной сетки. В `SectionFields` доступны оси в
+метрах, комплексные поля и ID мод. Комплексные амплитуды доступны в `result.amplitudes`.
+При включённом `spatial` объект `result.output_modes` также даёт доступ к выходному базису.
+Смена радиуса позволяет использовать те же E/H. Смена входного зазора затрагивает входные
+сечения и ширину общей сетки. Готовность кэша проверяется по исходной MPH, материалу,
+настройкам и содержимому выгрузки. Для исторических результатов SHA материала включает
+окончания строк файла SiO₂. Поиск также проверяет вариант LF или CRLF с теми же
+байтами таблицы и сохраняет исторический ключ при совпадении хешей полей.
+
+Исторические Desktop-модели `r25-quasi-te-left.mph` и `r25-quasi-tm-left.mph`
+доступны в коммите `29dc5c5`. Для просмотра по ссылкам старого отчёта их можно
+локально восстановить в `linbo3/comsol_models/sbend/desktop/`. Эти два файла
+исключены из новых публикаций Git.

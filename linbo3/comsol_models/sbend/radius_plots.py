@@ -1,7 +1,5 @@
 """Field atlases and comparison figures for the S-bend radius study."""
 
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm, SymLogNorm
 import numpy as np
@@ -12,7 +10,7 @@ from ...mode_classification import CrossSection
 from ..coupled.analysis import ridge_polygons
 from ..coupled.plots import draw_cross_section
 from .sections import WIDTH_UM
-from .fields import parity_power
+from ...modal_projection import parity_power
 from .radius_analysis import RadiusResult, local_mesh_comparison
 from .spatial import poynting
 
@@ -56,7 +54,7 @@ def _center_lines(ax, axis, centers):
         ax.plot(axis, side * centers, color="#56b4e9", linestyle="--", linewidth=.85)
 
 
-def _transport(result, folder):
+def transport(result, folder, *, finish=_finish):
     data, z = result.data, result.z
     axial, near = data["window_power_w"], result.near_ridges()
     side = result.outward.sum(axis=0)
@@ -84,10 +82,10 @@ def _transport(result, folder):
         ax.grid(alpha=.22)
         ax.legend(fontsize=8)
     fig.supxlabel("Координата вдоль завода z, мкм")
-    _finish(fig, folder / "01_power_transport.png")
+    finish(fig, folder / "01_power_transport.png")
 
 
-def _longitudinal_maps(result, folder):
+def longitudinal_maps(result, folder, *, finish=_finish):
     data, z = result.data, result.z
     x, y = (data[key] for key in ("map_x_um", "map_y_um"))
     e2, (sx, _, sz) = (data[key] for key in ("map_e2", "map_s_w_m2"))
@@ -120,10 +118,10 @@ def _longitudinal_maps(result, folder):
     axes[1, 0].set(title="Вид сбоку · поле")
     axes[1, 1].set(title="Вид сбоку · продольный поток")
     fig.supxlabel("Координата вдоль завода z, мкм")
-    _finish(fig, folder / "02_longitudinal_maps.png")
+    finish(fig, folder / "02_longitudinal_maps.png")
 
 
-def _atlas(result, folder):
+def atlas(result, folder, *, finish=_finish):
     data, z = result.data, result.z
     x, y = (data[key] for key in ("map_x_um", "map_y_um"))
     first, joint, end = result.landmarks
@@ -147,10 +145,10 @@ def _atlas(result, folder):
         fig.colorbar(heat, ax=axes, label=caption)
         fig.supxlabel("x, мкм")
         fig.supylabel("y, мкм")
-        _finish(fig, folder / suffix)
+        finish(fig, folder / suffix)
 
 
-def _outlet_figures(result, folder):
+def outlet_figures(result, folder, *, finish=_finish):
     data, outlet = result.data, result.outlet
     e, h = data["electric"][-1], data["magnetic"][-1]
     even, _ = outlet.reconstruct(direction="forward", parity="even")
@@ -185,7 +183,7 @@ def _outlet_figures(result, folder):
             ax.set_ylabel("y, мкм")
     fig.colorbar(image, cax=fig.add_subplot(grid[-1, :2]), orientation="horizontal", label="|E|², В²/м²")
     fig.colorbar(angular, cax=fig.add_subplot(grid[-1, 2]), orientation="horizontal", label="рад")
-    _finish(fig, folder / "05_output_decomposition.png")
+    finish(fig, folder / "05_output_decomposition.png")
 
     fig, axes = plt.subplots(1, 3, figsize=(12, 4.45), layout="constrained")
     fig.suptitle(f"Комплексные коэффициенты на выходе · {result.name}")
@@ -214,7 +212,7 @@ def _outlet_figures(result, folder):
     axes[2].set(xticks=[0, 1], xticklabels=["TE", "TM"], ylabel="рад", ylim=(-np.pi, np.pi),
                 title="Фаза a− относительно a+")
     _grid(axes)
-    _finish(fig, folder / "06_modal_phases.png")
+    finish(fig, folder / "06_modal_phases.png")
 
     total = parity_power(e, h, outlet.basis.area)
     recon = parity_power(guided, guided_h, outlet.basis.area)
@@ -229,10 +227,10 @@ def _outlet_figures(result, folder):
                               shading="auto")
     axes[1].set(title="Поток через выходное сечение", xlabel="x, мкм", ylabel="y, мкм", aspect="equal")
     fig.colorbar(image, ax=axes[1], label="Sᶻ, Вт/м²")
-    _finish(fig, folder / "07_output_flux_parity.png")
+    finish(fig, folder / "07_output_flux_parity.png")
 
 
-def _wall_maps(result, folder):
+def wall_maps(result, folder, *, finish=_finish):
     data = result.data
     x, y = (data[key] for key in ("map_x_um", "map_y_um"))
     sx, sy, _ = data["map_s_w_m2"]
@@ -247,10 +245,10 @@ def _wall_maps(result, folder):
         ax.set(title=f"{title} стенка", ylabel=f"{axis}, мкм")
     fig.colorbar(heat, ax=axes, label="S·n, Вт/м²")
     fig.supxlabel("Координата вдоль завода z, мкм")
-    _finish(fig, folder / "08_wall_flux_maps.png")
+    finish(fig, folder / "08_wall_flux_maps.png")
 
 
-def _arm_transfer(result, folder):
+def arm_transfer(result, folder, *, finish=_finish):
     data = result.data
     x, y = (data[key] for key in ("map_x_um", "map_y_um"))
     area = (x[1] - x[0]) * (y[1] - y[0]) * 1e-12
@@ -267,7 +265,7 @@ def _arm_transfer(result, folder):
         ax.set(title=title, xlabel="z, мкм", ylabel="% от 1 Вт")
         ax.grid(alpha=.22)
         ax.legend()
-    _finish(fig, folder / "09_arm_transfer.png")
+    finish(fig, folder / "09_arm_transfer.png")
 
 
 def _groups(results):
@@ -281,7 +279,7 @@ def _radius_label(result):
     return f"R = {first:g} мкм" if first == second else f"R₁/R₂ = {first:g}/{second:g} мкм"
 
 
-def _radius_curves(metrics, output):
+def radius_curves(metrics, output, *, finish=_finish):
     fig, axes = plt.subplots(2, 2, figsize=(10.6, 7.4), layout="constrained", sharex=True)
     fig.suptitle("Радиусы дуг при одинаковых зазорах на входе и выходе")
     paired = metrics.r1_um.eq(metrics.r2_um).all()
@@ -312,10 +310,10 @@ def _radius_curves(metrics, output):
     if not paired:
         axes[-1, 0].set(xticks=range(len(radii)), xticklabels=[f"{a:g}/{b:g}" for a, b in radii])
     fig.supxlabel("Общий радиус R₁ = R₂, мкм" if paired else "Радиусы R₁/R₂, мкм")
-    _finish(fig, output / "transmission_and_phase_by_radius.png")
+    finish(fig, output / "transmission_and_phase_by_radius.png")
 
 
-def _axial_comparison(results, output):
+def axial_comparison(results, output, *, finish=_finish):
     groups = _groups(results)
     fig, axes = plt.subplots(len(groups), 3, figsize=(13.6, 3.8 * len(groups)), sharex=True,
                              squeeze=False, layout="constrained")
@@ -341,10 +339,10 @@ def _axial_comparison(results, output):
             axis.legend(fontsize=8)
     _grid(axes)
     fig.supxlabel("Нормированная координата вдоль изгиба · начало 0, конец 1, стык отмечен точками")
-    _finish(fig, output / "where_power_leaves.png")
+    finish(fig, output / "where_power_leaves.png")
 
 
-def _field_comparison(results, output):
+def field_comparison(results, output, *, finish=_finish):
     groups = _groups(results)
     count = max(len(cases) for _, cases in groups)
     fig, axes = plt.subplots(len(groups), count, figsize=(4.4 * count, 3.9 * len(groups)),
@@ -365,10 +363,10 @@ def _field_comparison(results, output):
             ax.set_visible(False)
     fig.colorbar(image, ax=axes, label="∫ |E|² dy, В²/м")
     fig.supxlabel("Нормированная координата вдоль изгиба")
-    _finish(fig, output / "field_comparison.png")
+    finish(fig, output / "field_comparison.png")
 
 
-def _segments(segments, output):
+def segments(segments, output, *, finish=_finish):
     grouped = list(segments.groupby("family"))
     fig, axes = plt.subplots(len(grouped), 2, figsize=(10.8, 3.6 * len(grouped)), squeeze=False,
                              layout="constrained", sharex=True)
@@ -386,10 +384,10 @@ def _segments(segments, output):
                      xticks=np.arange(len(REGIONS)), xticklabels=REGIONS)
             axis.legend(fontsize=8)
     _grid(axes)
-    _finish(fig, output / "segment_power.png")
+    finish(fig, output / "segment_power.png")
 
 
-def _quality(metrics, output):
+def quality(metrics, output, *, finish=_finish):
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.35), layout="constrained")
     fig.suptitle("Дискретизация и проверка баланса")
     for family, rows in metrics.groupby("family"):
@@ -404,10 +402,10 @@ def _quality(metrics, output):
         ax.legend(fontsize=8)
     axes[2].axhline(0, color=".65", linewidth=.75)
     _grid(axes)
-    _finish(fig, output / "mesh_and_balance.png")
+    finish(fig, output / "mesh_and_balance.png")
 
 
-def _conversion(metrics, output):
+def conversion(metrics, output, *, finish=_finish):
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.5), layout="constrained")
     fig.suptitle("Обратная волна и переход в другую поляризацию")
     for family, rows in metrics.groupby("family"):
@@ -424,10 +422,10 @@ def _conversion(metrics, output):
         axis.set(title=title, xlabel="Радиусы, мкм", ylabel="% от 1 Вт", yscale="log")
         axis.legend(fontsize=8)
     _grid(axes)
-    _finish(fig, output / "reflection_and_conversion.png")
+    finish(fig, output / "reflection_and_conversion.png")
 
 
-def _mesh_comparison(comparison, output):
+def mesh_comparison(comparison, output, *, finish=_finish):
     fig, axes = plt.subplots(1, 3, figsize=(11.8, 3.9), layout="constrained")
     fig.suptitle("Что меняет локальное сгущение сетки LiNbO₃")
     x = np.arange(len(comparison))
@@ -443,7 +441,18 @@ def _mesh_comparison(comparison, output):
     for axis in axes:
         axis.set(xticks=x, xticklabels=labels)
     _grid(axes)
-    _finish(fig, output / "local_mesh_comparison.png")
+    finish(fig, output / "local_mesh_comparison.png")
+
+
+def write_case_figures(result, folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    write_csv(folder / "longitudinal.csv", result.longitudinal())
+    transport(result, folder)
+    longitudinal_maps(result, folder)
+    atlas(result, folder)
+    outlet_figures(result, folder)
+    wall_maps(result, folder)
+    arm_transfer(result, folder)
 
 
 def write_radius_report(output, jobs):
@@ -454,31 +463,24 @@ def write_radius_report(output, jobs):
     for result in results:
         folder = output / "cases" / (result.case["name"] + "-" + result.case["family"].lower()
                                      + "-" + result.case["side"])
-        folder.mkdir(parents=True, exist_ok=True)
         metrics.append(result.metrics())
         segments.append(result.segments())
-        write_csv(folder / "longitudinal.csv", result.longitudinal())
-        _transport(result, folder)
-        _longitudinal_maps(result, folder)
-        _atlas(result, folder)
-        _outlet_figures(result, folder)
-        _wall_maps(result, folder)
-        _arm_transfer(result, folder)
+        write_case_figures(result, folder)
     metrics = pd.DataFrame(metrics)
     segments = pd.concat(segments, ignore_index=True)
     write_csv(output / "radius_metrics.csv", metrics)
     write_csv(output / "segment_flux.csv", segments)
     write_csv(output / "output_phasors.csv", pd.concat([result.phasors() for result in results], ignore_index=True))
-    _radius_curves(metrics, output)
-    _axial_comparison(results, output)
-    _field_comparison(results, output)
-    _segments(segments, output)
-    _quality(metrics, output)
-    _conversion(metrics, output)
+    radius_curves(metrics, output)
+    axial_comparison(results, output)
+    field_comparison(results, output)
+    segments(segments, output)
+    quality(metrics, output)
+    conversion(metrics, output)
     comparison = local_mesh_comparison(jobs)
     if not comparison.empty:
         write_csv(output / "local_mesh_comparison.csv", comparison)
-        _mesh_comparison(comparison, output)
+        mesh_comparison(comparison, output)
     from .mesh_audit import write_mesh_report
 
     write_mesh_report(output, jobs, comparison)

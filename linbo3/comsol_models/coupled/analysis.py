@@ -9,6 +9,7 @@ from scipy.interpolate import RegularGridInterpolator
 
 from ...artifacts import read_json
 from ...mode_classification import field_grid
+from ...modal_projection import Basis, FAMILIES, project_output
 from ...saved_modes import load_modal_npz
 
 
@@ -85,6 +86,12 @@ def overlap(a, b):
     a, b = a[valid], b[valid]
     denominator = np.sqrt(np.sum(abs(a)**2) * np.sum(abs(b)**2))
     return np.sum(a.conj() * b) / denominator if denominator else 0j
+
+
+def component_parity(profile, axis):
+    """Scalar-component parity under x -> -x, measured independently of vector labels."""
+    field = profile.electric[axis]
+    return float(overlap(field, field[:, ::-1]).real)
 
 
 def _local_field(profile, geometry, width, gap):
@@ -197,3 +204,41 @@ def select_pair(candidates, polarization):
         if abs(a.neff - b.neff) <= DUPLICATE_NEFF and _reflection_subspace(a, b):
             return (a, b), "degenerate_subspace"
     return None, "no_confirmed_pair"
+
+
+def basis(modes, area):
+    return Basis.normalized(np.array([mode.electric for mode in modes]),
+                            np.array([mode.magnetic for mode in modes]), area)
+
+
+def paired_modes(modes, family, ids=None):
+    candidates = [mode.candidate for mode in modes.values() if ids is None or mode.candidate.solution in ids]
+    chosen, status = select_pair(candidates, family)
+    if status != "paired":
+        raise ValueError(f"{family}: не удалось подтвердить пару супермод ({status})")
+    return [modes[item.solution] for item in chosen]
+
+
+def output_basis(modes, area):
+    """Select quasi-TE and quasi-TM vector-even/odd modes and normalize their power."""
+    selected = [mode for family in FAMILIES for mode in paired_modes(modes, family)]
+    return basis(selected, area), [mode.metadata() for mode in selected]
+
+
+def project_coupler_output(electric, magnetic, x_m, y_m, section):
+    """Project measured E/H on the four modes of a matching transverse section.
+
+    Supply total complex fields in the exp(i*omega*t - i*beta*z) convention,
+    with x and y in metres and forward propagation along +z.
+    """
+    modes, metadata = matched_output_basis(x_m, y_m, section)
+    return project_output(electric, magnetic, modes, metadata)
+
+
+def matched_output_basis(x_m, y_m, section):
+    for measured, expected in ((x_m, section.x_m), (y_m, section.y_m)):
+        measured = np.asarray(measured)
+        if measured.shape != expected.shape or not np.allclose(measured, expected, rtol=0, atol=1e-12):
+            raise ValueError("Измеренное поле и моды должны использовать одну поперечную сетку")
+    area = (section.x_m[1] - section.x_m[0]) * (section.y_m[1] - section.y_m[0])
+    return output_basis(section.modes, area)

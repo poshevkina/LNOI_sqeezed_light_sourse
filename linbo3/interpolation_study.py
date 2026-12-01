@@ -1,4 +1,4 @@
-from .storage import analysis_root
+from .storage import ReportStore, analysis_root
 """Compare polynomial n_eff(omega) fits using saved COMSOL exports only."""
 
 import argparse
@@ -10,13 +10,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .artifacts import digest_json, file_hash, read_json, relative_path, results_root_for, utc_now, write_csv, write_json
-from .case_cache import cache_case, case_paths
+from .artifacts import digest_json, file_hash, read_json, relative_path, results_root_for, utc_now, write_csv, write_manifest
+from .case_cache import SpectrumCache
 from .frequency import um_to_omega
 from .interpolation import METHODS, fit_dispersion, leave_one_out
 from .saved_modes import BANDS, TRACKING, inspect_modes
-from .spdc import calculate_spectrum
-from .study_output import publish_study, report_metadata
+from .spdc import PulseConfig, SpdcSolver, calculate_spectrum
 
 
 SETTINGS = dict(pump_wavelength_um=0.775, length_m=0.12, pulse_fwhm_fs=2000.0,
@@ -33,8 +32,8 @@ class StudyReport:
     pairs: pd.DataFrame
 
 
-def study_directory(run_dir, points=1501):
-    return analysis_root(run_dir)/"comparison"
+def study_directory(run_dir, points=1501, *, profile="main"):
+    return analysis_root(run_dir, profile=profile)/"comparison"
 
 
 def source_signature(run_dir):
@@ -52,8 +51,8 @@ def source_signature(run_dir):
     return digest_json(payload)
 
 
-def saved_study_is_current(run_dir, inspection, points=1501):
-    path = study_directory(run_dir, points) / "settings.json"
+def saved_study_is_current(run_dir, inspection, points=1501, *, profile="main"):
+    path = study_directory(run_dir, points, profile=profile) / "settings.json"
     if not path.is_file():
         return False
     saved = json.loads(path.read_text(encoding="utf-8"))
@@ -122,7 +121,7 @@ def run_study(
     schmidt_plots: bool = False, study_name: str | None = None, methods=METHODS,
     widths_um=None, pump_modes=None, signal_mode: int = 0, idler_mode: int = 1,
     pulse_fs: float = 2000.0, half_window: float = 0.0025,
-    output_dir=None, cache_root=None,
+    output_dir=None, cache_root=None, profile="main",
 ) -> StudyReport:
     """Track saved fields and compare chosen fits, checkpointing each numerical case."""
     if type(points) is not int or points < 5:
@@ -154,14 +153,14 @@ def run_study(
               "signal_mode": signal_mode, "idler_mode": idler_mode, "cache_version": CACHE_VERSION,
               "comsol_run": manifest.get("run_id", run_dir.name)}
     if study_name is None:
-        destination = Path(output_dir) if output_dir is not None else study_directory(run_dir, points)
+        destination = Path(output_dir) if output_dir is not None else study_directory(run_dir, points, profile=profile)
         publication_context = nullcontext(destination)
     else:
         # A name is a single path component even when passed through the Python API.
         if Path(study_name).name != study_name or "/" in study_name or "\\" in study_name:
             raise ValueError("Укажи имя исследования без пути")
         destination = root / "studies" / study_name
-        publication_context = publish_study(destination)
+        publication_context = ReportStore.publish_path(destination)
     with publication_context as output:
         table, pairs = _calculate_report(run_dir, output, root, recipe, settings,
                                          require_cases=study_name is not None,
@@ -175,12 +174,14 @@ def _calculate_report(run_dir, output, root, recipe, settings, *, require_cases,
     methods = recipe["methods"]
     signal_mode, idler_mode = recipe["signal_mode"], recipe["idler_mode"]
     pulse_fs = settings["pulse_fwhm_fs"]
-    metadata = report_metadata(run_dir, output, **recipe, fit_coordinate="omega_rad_per_fs",
+    pulse = PulseConfig(pulse_fs, settings["half_window_rad_per_fs"], settings["points"])
+    solver = SpdcSolver(SpectrumCache(root), allow_compute=True, calculator=calculate_spectrum)
+    metadata = ReportStore.metadata(run_dir, output, **recipe, fit_coordinate="omega_rad_per_fs",
                                imag_rule="strict_at_every_wavelength",
                                source_signature=source_signature(run_dir), state="running")
     publication = output / "settings.json"
     summary_path = output / "summary.csv"
-    write_json(publication, metadata)
+    write_manifest(publication, metadata)
     summary = []
     try:
         inspection = inspect_modes(run_dir, output_dir=output, tracking=recipe["tracking"],
@@ -212,11 +213,12 @@ def _calculate_report(run_dir, output, root, recipe, settings, *, require_cases,
                 for method in methods:
                     triplet = (fits["PUMP"][pump_id][method], fits["IS"][signal_mode][method],
                                fits["IS"][idler_mode][method])
-                    path, full, signature = case_paths(root, modes, triplet, settings,
-                                                       method=method, width=width)
-                    case, reused = cache_case(
-                        path, full, signature, lambda: calculate_spectrum(*modes, fits=triplet, **settings),
+                    spectrum = solver.solve(
+                        modes, triplet, pulse, method=method, width=width,
+                        pump_wavelength_um=settings["pump_wavelength_um"], length_m=settings["length_m"],
+                        mode_count=settings["mode_count"], extrapolate=settings.get("extrapolate", False),
                     )
+                    path, case, reused = spectrum.path, spectrum.values, spectrum.reused
                     print(f"{title} | {method}" + (" [кэш]" if reused else ""), flush=True)
                     cases[method] = case
                     summary.append(dict(
@@ -224,7 +226,7 @@ def _calculate_report(run_dir, output, root, recipe, settings, *, require_cases,
                         signal_mode=signal_mode, idler_mode=idler_mode,
                         method=method, K=float(case["K"]), Lambda_signed_um=float(case["Lambda_signed_um"]),
                         Lambda_um=float(case["Lambda_um"]), delta_k0_per_m=float(case["delta_k0_per_m"]),
-                        case_key=signature["case_key"], npz=relative_path(output, path),
+                        case_key=spectrum.case_key, npz=relative_path(output, path),
                     ))
                 plot_jsi_comparison(directory, title, cases)
                 if schmidt_plots:
@@ -241,10 +243,10 @@ def _calculate_report(run_dir, output, root, recipe, settings, *, require_cases,
         plot_k_by_width(output / "k_by_width.png", table, methods, sorted(inspection.pairs.width_um.unique()))
     except BaseException as error:
         state = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
-        write_json(publication, {**metadata, "state": state, "error": str(error)})
+        write_manifest(publication, {**metadata, "state": state, "error": str(error)})
         raise
     coverage = "complete" if inspection.pairs["analysis_state"].eq("tracked").all() else "partial"
-    write_json(publication, {**metadata, "state": "complete", "coverage": coverage, "completed_at": utc_now()})
+    write_manifest(publication, {**metadata, "state": "complete", "coverage": coverage, "completed_at": utc_now()})
     return table, inspection.pairs
 
 

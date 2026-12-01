@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "settings",
+    "references": {}
+  },
   "state": "complete",
   "identity": {
     "version": 2,

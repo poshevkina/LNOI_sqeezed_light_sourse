@@ -1,4 +1,9 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "settings",
+    "references": {}
+  },
   "identity": {
     "version": 2,
     "is_mode_policy": "at_most_two_at_anchor",

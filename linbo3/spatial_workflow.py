@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from matplotlib import pyplot as plt
+from .case_cache import SpectrumCache
 from .frequency import um_to_omega
 from .interpolation import fit_dispersion
 from .interpolation_study import source_signature
@@ -14,7 +15,7 @@ from .saved_modes import load_pair
 from .polynomial import DispersionStudy
 from .study_plots import StudyPlots
 from .sweep import PulseConfig, run_sweep
-from .artifacts import write_json
+from .artifacts import write_manifest
 
 
 def label_key(label):
@@ -120,8 +121,8 @@ def prepare_spatial_study(run_dir, classification, *, degree=6, tracking=None,
                         pd.DataFrame(branches))
 
 
-def spatial_directory(run_dir, points=1501, degree=6):
-    return analysis_root(run_dir)/"spatial"
+def spatial_directory(run_dir, points=1501, degree=6, *, profile="main"):
+    return analysis_root(run_dir, profile=profile)/"spatial"
 
 
 def _identity(run_dir,spatial,points):
@@ -130,8 +131,8 @@ def _identity(run_dir,spatial,points):
         idler_label=spatial.idler_label,all_pump_labels=sorted(spatial.classification.loc[spatial.classification.band.eq('PUMP') & spatial.classification.candidate_label.fillna('').str.match(r'^(TE|TM)\d+$'), 'candidate_label'].unique().tolist(),key=label_key),modes=json.loads(spatial.modes.to_json(orient='records')))
 
 
-def spatial_saved_is_current(run_dir,spatial,points=1501,*,allow_cached_subset=False,output_dir=None):
-    output=Path(output_dir) if output_dir is not None else spatial_directory(run_dir,points,spatial.study.degrees[0]);path=output/'settings.json'
+def spatial_saved_is_current(run_dir,spatial,points=1501,*,allow_cached_subset=False,output_dir=None, profile="main"):
+    output=Path(output_dir) if output_dir is not None else spatial_directory(run_dir,points,spatial.study.degrees[0], profile=profile);path=output/'settings.json'
     if not path.is_file() or not (output/'summary.csv').is_file():return False
     saved=json.loads(path.read_text(encoding='utf-8'))
     current=_identity(run_dir,spatial,points)
@@ -182,12 +183,12 @@ def write_spatial_sweep(run_dir, spatial, pulse, output, *, cache_root=None, pro
                                   validate="many_to_one")
     summary["any_hybrid"] = summary[["pump_hybrid", "signal_hybrid", "idler_hybrid"]].any(axis=1)
     summary.to_csv(output / "summary.csv", index=False)
-    write_json(output / "settings.json", dict(state="complete", identity=identity))
+    write_manifest(output / "settings.json", dict(state="complete", identity=identity))
     return sweep, summary
 
 
-def run_spatial_study(run_dir,spatial,points=1501):
-    output = spatial_directory(run_dir, points, spatial.study.degrees[0])
+def run_spatial_study(run_dir,spatial,points=1501, *, profile="main"):
+    output = spatial_directory(run_dir, points, spatial.study.degrees[0], profile=profile)
     sweep, _ = write_spatial_sweep(run_dir, spatial, PulseConfig(2000, .0025, points), output)
     spatial.diagnostics.to_csv(output / "spatial_diagnostics.csv", index=False)
     spatial.classification.to_csv(output / "classification.csv", index=False)
@@ -200,20 +201,18 @@ def plot_spatial_jsi(output, spatial, *, cases=None, run_dir=None, title=None):
     output=Path(output)
     degree=spatial.study.degrees[0]
     if cases is None:
-        from .sweep import _cache_path
         settings=json.loads((output/'settings.json').read_text(encoding='utf-8'))
         points=settings['identity']['points']
         run_dir=Path(run_dir) if run_dir is not None else output.parents[1]
         manifest=json.loads((run_dir/'config.json').read_text(encoding='utf-8-sig'))
-        from .cached_spectra import cached_case
         summary=pd.read_csv(output/"summary.csv",float_precision="round_trip")
         cases={}
         for width,mapping in spatial.study.pump_map.items():
             cases[width]={degree:{}}
             for label,block in mapping.items():
-                path,pulse=cached_case(output/'cache',spatial,width,label,summary,manifest,points)
+                path,pulse=SpectrumCache.reported_case(output/'cache',spatial,width,label,summary,manifest,points)
                 if not path.is_file():raise FileNotFoundError('Нет файла JSI. Выполни раздел 5 с RUN_STUDY=True: '+str(path))
-                with np.load(path,allow_pickle=False) as saved:
+                with SpectrumCache.open_arrays(path) as saved:
                     cases[width][degree][label]=dict(cache_path=path,K=float(saved['K']))
     plots=StudyPlots(spatial.study,output/'figures',show=False,max_plot_points=451)
     widths=list(spatial.study.widths);labels=sorted(spatial.study.pump_labels,key=label_key)

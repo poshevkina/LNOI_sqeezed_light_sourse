@@ -1,0 +1,17 @@
+{
+  "solve_s": 3133.849540699972,
+  "export_s": 13.39162920002127,
+  "elements": 477613.0,
+  "dof": 3060396.0,
+  "mesh_min_quality": 0.2001,
+  "input_flux_w": 0.9470097781587654,
+  "total_flux_w": 0.9985692928935839,
+  "residual_flux_w": 0.005872546372868825,
+  "input_residual_w": 0.003128306131001124,
+  "window_closure_max_w": 0.06387783402112909,
+  "walls_out_w": 0.004144737732562766,
+  "guided_transmitted_w": 0.9934323001234301,
+  "guided_reflected_w": 0.00047952960619899163,
+  "guided_incident_from_output_w": 0.0007593413692478588,
+  "gui_max_modal_power_error_w": 0.005135422307636306
+}

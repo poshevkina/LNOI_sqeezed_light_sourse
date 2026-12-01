@@ -31,6 +31,24 @@ def validate_wavelength_range(mode: Mode, wavelength, label: str) -> None:
 
 
 @dataclass(frozen=True)
+class PulseConfig:
+    t_fs: float
+    dw_half: float
+    n_points: int = 1501
+
+    @property
+    def tag(self) -> str:
+        return f"t_{self.t_fs:g}fs_N{self.n_points}_DW{self.dw_half:g}"
+
+    def settings(self, pump_wavelength_um, length_m, *, mode_count=0, extrapolate=False):
+        settings = dict(pump_wavelength_um=pump_wavelength_um, length_m=length_m, pulse_fwhm_fs=self.t_fs,
+                        half_window_rad_per_fs=self.dw_half, points=self.n_points, mode_count=mode_count)
+        if extrapolate:
+            settings["extrapolate"] = True
+        return settings
+
+
+@dataclass(frozen=True)
 class Spectrum:
     wavelength_nm: np.ndarray
     jsa: np.ndarray
@@ -131,3 +149,45 @@ def calculate_spectrum(
         signal_modes=signal_modes,
         idler_modes=idler_modes,
     )
+
+
+def sum_frequency_distribution(omega, jsi):
+    """Sum anti-diagonals: IMatrix[idler,signal], constant omega_i+omega_s.
+
+    Probabilities use the original rectangle-sum quadrature (domega**2).
+    Return bin centres and normalized probability mass, without interpolation.
+    """
+    omega=np.asarray(omega,dtype=float);jsi=np.asarray(jsi,dtype=float)
+    if (omega.ndim!=1 or len(omega)<3 or jsi.shape!=(len(omega),len(omega))
+            or not np.isfinite(omega).all() or np.any(omega<=0)
+            or np.any(np.diff(omega)<=0) or not np.isfinite(jsi).all() or np.any(jsi<0)):
+        raise ValueError('Нужны конечная JSI[idler,signal] и возрастающая положительная ω')
+    step=np.diff(omega)[0]
+    if not np.allclose(np.diff(omega),step,rtol=1e-8,atol=1e-14):
+        raise ValueError('Для суммирования антидиагоналей нужна равномерная сетка ω')
+    mass=np.zeros(2*len(omega)-1)
+    for row,values in enumerate(jsi):
+        mass[row:row+len(omega)]+=values
+    total=mass.sum()
+    if not np.isfinite(total) or total<=0:raise ValueError('JSI должна иметь ненулевой конечный интеграл')
+    return 2*omega[0]+step*np.arange(len(mass)),mass/total
+
+
+class SpdcSolver:
+    def __init__(self, cache, *, allow_compute=False, calculator=calculate_spectrum):
+        self.cache = cache
+        self.allow_compute = allow_compute
+        self.calculator = calculator
+
+    def solve(self, modes, fits, pulse, *, pump_wavelength_um, length_m, method, width,
+              mode_count=0, extrapolate=False, local_path=None, save_jsa=False, reuse=True):
+        settings = pulse.settings(pump_wavelength_um, length_m, mode_count=mode_count, extrapolate=extrapolate)
+
+        def compute():
+            return self.calculator(*modes, fits=fits, **settings)
+
+        calculation = compute if self.allow_compute else None
+        if local_path is not None:
+            return self.cache.local(local_path, calculation, save_jsa=save_jsa, reuse=reuse)
+        return self.cache.compact(modes, fits, settings, method=method, width=width,
+                                  compute=calculation, reuse=reuse)

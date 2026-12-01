@@ -225,7 +225,7 @@ def _draw_width(path, width, entries, geometry, field_view):
 
 def classify_run(run_dir, *, imag_limit=1e-6, polarization_threshold=.9,
                  peak_prominence=.08, peak_height=.1, geometry=None, branches=None,
-                 field_view="total", output_dir=None):
+                 field_view="total", output_dir=None, profile="main"):
     """Classify all low-loss anchor solutions, even if branch tracking failed.
 
     Does not select a signal/idler pair or modify existing tracking/SPDC results.
@@ -236,7 +236,7 @@ def classify_run(run_dir, *, imag_limit=1e-6, polarization_threshold=.9,
     manifest = json.loads((run_dir/"config.json").read_text(encoding="utf-8-sig"))
     status = json.loads((run_dir/"status.json").read_text(encoding="utf-8-sig"))
     geometry = geometry or read_cross_section(run_dir, manifest)
-    output = Path(output_dir) if output_dir else analysis_root(run_dir)/"mode_classification"
+    output = Path(output_dir) if output_dir else analysis_root(run_dir, profile=profile)/"mode_classification"
     output.mkdir(parents=True, exist_ok=True)
     anchors = {"IS": 2*manifest["pump_wavelength_um"], "PUMP": manifest["pump_wavelength_um"]}
     mapping = {}

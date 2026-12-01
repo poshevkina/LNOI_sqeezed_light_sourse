@@ -1,5 +1,6 @@
 """Solve matched 2D cross sections and preserve the project's modal NPZ fields."""
 
+from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -8,27 +9,27 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from ...artifacts import digest_json, file_hash, file_lock, read_json, save_arrays, write_json
+from ...artifacts import digest_json, file_hash
 from ...comsol_session import open_model, solve_study
 from ...mode_classification import read_cross_section
 from ...modes import ModalSolutions
-from ..coupled.analysis import Candidate, IMAG_LIMIT, RIDGE_LIMIT, _describe, ridge_polygons, select_pair
+from ..coupled.analysis import Candidate, _describe, ridge_polygons
 from ..coupled.model import MODEL_PATH, _solution_dataset
-from ..paths import MATERIALS_DIR
-from .fields import Basis, power
+from ..paths import MATERIALS_DIR, material_line_ending_hashes
+from .modal_analysis import GRID, HEIGHT_UM, WAVELENGTH_UM, coordinates, sample_axes
 
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = Path(__file__).resolve().with_name("lnoi_sbend_coupler.mph")
 SILICA = MATERIALS_DIR / "n_SiO2.txt"
 WIDTH_UM = .5
-WAVELENGTH_UM = 1.55
-HEIGHT_UM = 5.
-FAMILIES = ("quasi-TE", "quasi-TM")
-GRID = (240, 200)
 
 
-def check_materials(source):
+def equivalent_silica_hashes():
+    return material_line_ending_hashes(SILICA)
+
+
+def check_materials(source, template=MODEL_PATH):
     unit_permeability = "9|1,'1'|1,'0'|1,'0'|1,'0'|1,'1'|1,'0'|1,'0'|1,'0'|1,'1'"
 
     def inspect(path):
@@ -54,18 +55,11 @@ def check_materials(source):
         return tables, tensors
 
     source_tables, source_tensors = inspect(source)
-    modal_tables, modal_tensors = inspect(MODEL_PATH)
+    modal_tables, modal_tensors = inspect(template)
     silica = np.array(re.findall(r"2,'([^']+)','([^']+)'", source_tables.pop("n_SiO2")), float)
     if (source_tables != modal_tables or source_tensors != modal_tensors
             or not np.array_equal(silica, np.loadtxt(SILICA))):
         raise ValueError("Материалы 2D и 3D различаются")
-
-
-def sample_axes(width_um, grid=GRID):
-    return tuple(
-        ((np.arange(n) + .5) / n - .5) * width * 1e-6
-        for n, width in zip(grid, (width_um, HEIGHT_UM), strict=True)
-    )
 
 
 def complex_data(feature):
@@ -75,15 +69,11 @@ def complex_data(feature):
     return data
 
 
-def coordinates(x, y):
-    return np.stack(np.meshgrid(x, y)).reshape(2, -1)
-
-
-def _calculate(gap, cross_width, isolated, count, shift, folder, cores):
+def _calculate(gap, cross_width, isolated, count, shift, folder, cores, model_path):
     from jpype import JArray, JInt
 
     label = f"2D | g={gap:g} мкм | {'одно плечо' if isolated else 'пара'}"
-    with open_model(MODEL_PATH, cores=cores, label=label) as (client, model):
+    with open_model(model_path, cores=cores, label=label) as (client, model):
         for name, value in (("g", gap), ("width", cross_width), ("w", WIDTH_UM),
                             ("lbd0", WAVELENGTH_UM)):
             model.parameter(name, f"{value:.16g}[um]")
@@ -95,7 +85,7 @@ def _calculate(gap, cross_width, isolated, count, shift, folder, cores):
             # partition into the film and the PML strips retains its topology.
             geom.feature("pol2").set("table", geom.feature("pol1").getStringMatrix("table"))
         geom.run()
-        geometry = read_cross_section(MODEL_PATH.parent, {"model": str(MODEL_PATH)})
+        geometry = read_cross_section(model_path.parent, {"model": str(model_path)})
         ridges = ridge_polygons(geometry, WIDTH_UM, gap)
         vertices = np.asarray(geom.getVertexCoord()).T * 1e6
         ridge_present = [
@@ -171,41 +161,61 @@ def _calculate(gap, cross_width, isolated, count, shift, folder, cores):
 
 
 class Section:
-    def __init__(self, root, gap, cross_width, isolated, count, shift):
+    def __init__(self, root, gap, cross_width, isolated, count, shift, *, model_path=MODEL_PATH):
+        self.root = Path(root)
+        self.model_path = Path(model_path)
+        self.material_hashes = equivalent_silica_hashes()
+        if (not np.isfinite([gap, cross_width, shift]).all() or min(gap, cross_width, shift) <= 0
+                or type(count) is not int or count < 4):
+            raise ValueError("Укажите положительные размеры и сдвиг и не менее четырёх мод")
         self.settings = dict(version=2, gap_um=gap, cross_width_um=cross_width, isolated=isolated,
                              count=count, shift=shift, grid=list(GRID), width_um=WIDTH_UM,
-                             wavelength_um=WAVELENGTH_UM, template=file_hash(MODEL_PATH),
-                             silica=file_hash(SILICA))
-        self.folder = root / f"sbend-section-{digest_json(self.settings)[:20]}"
-        self.path = self.folder / "modes.npz"
-        self.manifest = self.folder / "settings.json"
+                             wavelength_um=WAVELENGTH_UM, template=file_hash(self.model_path),
+                             silica=self.material_hashes[0])
+
+    @property
+    def folder(self):
+        return self.root / f"sbend-section-{digest_json(self.settings)[:20]}"
+
+    @property
+    def path(self):
+        return self.folder / "modes.npz"
+
+    @property
+    def manifest(self):
+        return self.folder / "settings.json"
+
+    def historical_variants(self):
+        for checksum in self.material_hashes[1:]:
+            section = copy(self)
+            section.settings = dict(self.settings, silica=checksum)
+            yield section
 
     def checksum(self):
-        try:
-            metadata = read_json(self.manifest)
-            checksum = file_hash(self.path)
-            return checksum if metadata == dict(self.settings, sha256=checksum) else None
-        except (OSError, ValueError):
-            return None
+        from ..cache import FieldCache
 
-    def load(self, *, solve, cores):
-        if not self.checksum():
-            if not solve:
-                raise FileNotFoundError(self.path)
-            with file_lock(self.folder / ".case.lock"):
-                if not self.checksum():
-                    settings = self.settings
-                    arrays = _calculate(settings["gap_um"], settings["cross_width_um"], settings["isolated"],
-                                        settings["count"], settings["shift"], self.folder, cores)
-                    save_arrays(self.path, arrays)
-                    write_json(self.manifest, dict(settings, sha256=file_hash(self.path)))
+        return FieldCache.checksum(self)
+
+    def calculate(self, cores):
+        settings = self.settings
+        if settings["silica"] != file_hash(SILICA):
+            raise ValueError("Отпечаток SiO₂ изменился. Повторите запрос 2D-сечения.")
+        result = _calculate(settings["gap_um"], settings["cross_width_um"], settings["isolated"],
+                            settings["count"], settings["shift"], self.folder, cores, self.model_path)
+        if settings["silica"] != file_hash(SILICA):
+            raise ValueError("Таблица SiO₂ изменилась во время расчёта 2D-сечения.")
+        return result
+
+    def read_fields(self, checksum):
         with np.load(self.path, allow_pickle=False) as data:
             raw = ModalSolutions(**{name: data[name] for name in ModalSolutions.__annotations__})
             magnetic = data["magnetic"]
         x, y = sample_axes(self.settings["cross_width_um"])
-        if not np.array_equal(raw.coordinates, coordinates(x, y)) or magnetic.shape != raw.field.shape:
+        if (not np.array_equal(raw.coordinates, coordinates(x, y)) or magnetic.shape != raw.field.shape
+                or not np.isfinite(magnetic).all() or not np.isfinite(raw.field).all()
+                or len(set(raw.solnum)) != self.settings["count"]):
             raise ValueError(f"Не совпадают координаты или размеры полей в {self.path}")
-        geometry = read_cross_section(MODEL_PATH.parent, {"model": str(MODEL_PATH)})
+        geometry = read_cross_section(self.model_path.parent, {"model": str(self.model_path)})
         by_id = {}
         for index, solution in enumerate(raw.solnum):
             candidate = _describe(raw, index, self.settings["gap_um"], self.settings["shift"],
@@ -220,8 +230,34 @@ class Section:
             )
             anchor = np.unravel_index(np.argmax(np.where(mask, abs(e[axis]), -1)), e[axis].shape)
             phase = np.exp(-1j * np.angle(e[(axis, *anchor)]))
-            by_id[int(solution)] = Mode(candidate, e * phase, h * phase)
-        return by_id
+            electric, magnetic_mode = e * phase, h * phase
+            electric.setflags(write=False)
+            magnetic_mode.setflags(write=False)
+            by_id[int(solution)] = Mode(candidate, electric, magnetic_mode)
+        if file_hash(self.path) != checksum:
+            raise ValueError(f"Изменились поля при чтении: {self.path}")
+        return SectionFields(x, y, by_id, dict(self.settings), self.path, checksum, self.model_path)
+
+
+@dataclass(frozen=True)
+class SectionFields:
+    """Phase-aligned complex E/H on a common grid with axes in metres."""
+
+    x_m: np.ndarray
+    y_m: np.ndarray
+    modes: dict
+    settings: dict
+    path: Path
+    sha256: str
+    template_path: Path
+
+    @property
+    def mode_ids(self):
+        return tuple(self.modes)
+
+    @property
+    def neff(self):
+        return {mode_id: complex(mode.candidate.neff) for mode_id, mode in self.modes.items()}
 
 
 @dataclass(frozen=True)
@@ -235,34 +271,3 @@ class Mode:
         return dict(id=item.key, family=item.polarization, vector_parity=item.parity,
                     component_phase_cos=item.component_phase, neff_real=float(item.neff.real),
                     neff_imag=float(item.neff.imag))
-
-
-def basis(modes, area):
-    return Basis.normalized(np.array([mode.electric for mode in modes]),
-                            np.array([mode.magnetic for mode in modes]), area)
-
-
-def guided(mode, area):
-    item = mode.candidate
-    return (np.isfinite(item.neff) and abs(item.neff.imag) <= IMAG_LIMIT
-            and item.ridge_fraction >= RIDGE_LIMIT and power(mode.electric, mode.magnetic, area) > 0)
-
-
-def isolated_mode(modes, family, mode_id, area):
-    if mode_id is not None:
-        choice = modes.get(mode_id)
-        if choice is not None and guided(choice, area) and choice.candidate.polarization == family:
-            return choice
-        raise ValueError(f"Решение {mode_id} отсутствует или не подтверждено для {family}")
-    choices = [mode for mode in modes.values() if guided(mode, area) and mode.candidate.polarization == family]
-    if not choices:
-        raise ValueError(f"Не найдена направляемая одиночная мода {family}")
-    return max(choices, key=lambda mode: mode.candidate.neff.real)
-
-
-def pair(modes, family, ids=None):
-    candidates = [mode.candidate for mode in modes.values() if ids is None or mode.candidate.solution in ids]
-    chosen, status = select_pair(candidates, family)
-    if status != "paired":
-        raise ValueError(f"{family}: не удалось подтвердить пару супермод ({status})")
-    return [modes[item.solution] for item in chosen]

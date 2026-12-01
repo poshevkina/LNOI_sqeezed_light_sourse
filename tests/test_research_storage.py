@@ -12,9 +12,9 @@ import numpy as np
 import pandas as pd
 
 from linbo3.artifacts import read_json
-from linbo3.case_cache import cache_case
+from linbo3.case_cache import SpectrumCache
 from linbo3.dispersion import Mode
-from linbo3.study_output import publish_study
+from linbo3.storage import ReportStore
 from linbo3.interpolation_study import run_study
 from linbo3.spdc import calculate_spectrum
 from test_scientific_workflow import write_saved_run
@@ -40,9 +40,9 @@ class ResearchStorage(unittest.TestCase):
 
             def second():
                 second_started.set()
-                return cache_case(public, full, signature, lambda: self.fail("Duplicate numerical case"))
+                return SpectrumCache.resolve_compact(public, full, signature, lambda: self.fail("Duplicate numerical case"))
 
-            first = pool.submit(cache_case, public, full, signature, compute)
+            first = pool.submit(SpectrumCache.resolve_compact, public, full, signature, compute)
             self.assertTrue(started.wait(5))
             other = pool.submit(second)
             self.assertFalse(first.result(timeout=10)[1])
@@ -63,7 +63,7 @@ class ResearchStorage(unittest.TestCase):
                 return rename(path, target)
 
             with patch.object(Path, "rename", interrupt), self.assertRaises(KeyboardInterrupt):
-                with publish_study(output) as staging:
+                with ReportStore.publish_path(output) as staging:
                     (staging / "summary.csv").write_text("updated", encoding="utf-8")
             self.assertEqual(original.read_text(encoding="utf-8"), "previous")
             self.assertFalse((root / ".previous-my-study").exists())

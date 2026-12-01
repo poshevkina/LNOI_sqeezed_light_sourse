@@ -1,0 +1,15 @@
+{
+  "wide_transmitted_power_by_narrow_drive": {
+    "TE even": 0.9240532591549528,
+    "TE odd": 1.1258146567754885,
+    "TM even": 0.9237710057452708,
+    "TM odd": 1.1215722397485426
+  },
+  "wide_return_power_by_narrow_drive": {
+    "TE even": 0.00011412475876235454,
+    "TE odd": 0.00020875579452172543,
+    "TM even": 0.00010704889306159625,
+    "TM odd": 0.00016070477462188146
+  },
+  "includes_response_to_wide_return": true
+}

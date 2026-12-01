@@ -20,10 +20,7 @@ def _import_project_materials(model, model_file):
     import_materials(model, directory, MATERIAL_TABLES, component="comp1")
 
 
-@contextmanager
-def _solved_model(path, wavelengths_um, width_um, geometry_parameters, modes, cores,
-                  *, label="", log=None):
-    path = Path(path).resolve(strict=True)
+def _settings(wavelengths_um, width_um, geometry_parameters, modes):
     wavelengths_um = np.asarray(wavelengths_um, dtype=float)
     if (wavelengths_um.ndim != 1 or not wavelengths_um.size
             or not np.isfinite(wavelengths_um).all() or wavelengths_um.min() <= 0):
@@ -35,20 +32,40 @@ def _solved_model(path, wavelengths_um, width_um, geometry_parameters, modes, co
         if "w" in parameters or not np.isfinite(width_um) or width_um <= 0:
             raise ValueError("Specify one positive width via width_um")
         parameters["w"] = f"{width_um:.16g}[um]"
-    if cores < 1 or (modes is not None and modes < 1):
-        raise ValueError("Cores and requested mode count must be positive")
+    if modes is not None and modes < 1:
+        raise ValueError("Requested mode count must be positive")
 
+    return wavelengths_um, parameters
+
+
+def _apply_settings(model, path, wavelengths_um, parameters, modes):
+    _import_project_materials(model, path)
+    unknown = parameters.keys() - model.parameters().keys()
+    if unknown:
+        raise ValueError(f"Unknown COMSOL parameters: {', '.join(sorted(unknown))}")
+    for name, expression in parameters.items():
+        model.parameter(name, expression)
+    step = model.java.study("std1").feature("mode")
+    step.set("plistarr", [" ".join(f"{wavelength:.16g}" for wavelength in wavelengths_um)])
+    if modes is not None:
+        step.set("neigs", str(modes))
+
+
+def configure_model(model, path, wavelengths_um, width_um, geometry_parameters, modes):
+    """Set physical parameters and the Mode Analysis sweep without solving."""
+    wavelengths, parameters = _settings(wavelengths_um, width_um, geometry_parameters, modes)
+    _apply_settings(model, path, wavelengths, parameters, modes)
+
+
+@contextmanager
+def _solved_model(path, wavelengths_um, width_um, geometry_parameters, modes, cores,
+                  *, label="", log=None):
+    path = Path(path).resolve(strict=True)
+    if cores < 1:
+        raise ValueError("Cores must be positive")
+    wavelengths, parameters = _settings(wavelengths_um, width_um, geometry_parameters, modes)
     with open_model(path, cores=cores, label=label) as (client, model):
-        _import_project_materials(model,path)
-        unknown = parameters.keys() - model.parameters().keys()
-        if unknown:
-            raise ValueError(f"Unknown COMSOL parameters: {', '.join(sorted(unknown))}")
-        for name, expression in parameters.items():
-            model.parameter(name, expression)
-        step = model.java.study("std1").feature("mode")
-        step.set("plistarr", [" ".join(f"{wavelength:.16g}" for wavelength in wavelengths_um)])
-        if modes is not None:
-            step.set("neigs", str(modes))
+        _apply_settings(model, path, wavelengths, parameters, modes)
         solve_study(client, model, "Study 1", log=log, label=label)
         yield model
 

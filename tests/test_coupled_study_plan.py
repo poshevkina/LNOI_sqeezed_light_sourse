@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch, MagicMock
 from contextlib import redirect_stdout
 from io import StringIO
-from studies import coupled_modes as study
+from linbo3.cli import coupled_modes as study
 
 class CoupledStudyPlanTests(unittest.TestCase):
     def test_missing_template_dry_run_does_not_start_comsol(self):
@@ -25,7 +25,7 @@ class CoupledStudyPlanTests(unittest.TestCase):
             source = Path(folder)/"original.mph"
             source.write_bytes(b"source")
             target = Path(folder)/"clean.mph"
-            with patch.object(study, "SOURCE_PATH", source), patch.object(study, "MODEL_PATH", target), patch.object(study, "build_template") as build, patch.object(study, "CoupledWaveguides2D"), patch.object(study, "_runs", return_value={}) as runs, patch.object(study, "build_report", return_value=0), patch.object(study, "_references", return_value=[1,2]), patch("sys.argv", ["study", "--solve"]):
+            with patch.object(study, "SOURCE_PATH", source), patch.object(study, "MODEL_PATH", target), patch.object(study, "build_template") as build, patch.object(study, "CoupledWaveguides2D"), patch.object(study.coupled_modes, "run_modal_search", return_value={}) as runs, patch.object(study, "build_report", return_value=0), patch.object(study, "_references", return_value=[1,2]), patch("sys.argv", ["study", "--solve"]):
                 study.main()
             build.assert_called_once_with(source, target)
             refined = [tuple(call.args[1]) for call in runs.call_args_list if call.kwargs.get("scale") == study.MESH_SCALE]

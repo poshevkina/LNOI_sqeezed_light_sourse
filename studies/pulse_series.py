@@ -1,22 +1,14 @@
 """Compare spatially classified SPDC across a series of pump durations."""
 
-from pathlib import Path
-import sys
-
-
-if __package__ in (None, ""):
-    # Direct execution puts the studies directory on the import path.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-
 import pandas as pd
 
-from linbo3.artifacts import relative_path, utc_now, write_json
+from linbo3.artifacts import relative_path, utc_now, write_manifest
 from linbo3.marginal_spectra import plot_marginal_spectra
-from linbo3.pulse_series import plot_duration_summary
+from linbo3.study_plots import plot_duration_summary, plot_width_summary
 from linbo3.pump_hybridization import audit_pump_hybridization
-from linbo3.spatial_workflow import plot_spatial_jsi, plot_spatial_k, write_spatial_sweep
-from linbo3.study_output import publish_study, report_metadata
+from linbo3.spatial_workflow import plot_spatial_jsi, write_spatial_sweep
+from linbo3.storage import ReportStore
+from linbo3.workspace import Workspace
 from linbo3.sweep import PulseConfig
 from studies._common import PROJECT_ROOT, classify_spatial, study_main
 
@@ -46,38 +38,21 @@ TRACKING = dict(imag_limit=1e-6, min_overlap=.9, min_margin=.1)
 SPECTRA_AT_FS = (250,)  # The combined K figures always include every duration.
 
 
-def plot_width_summary(path, spatial, pulses):
-    from matplotlib import pyplot as plt
-
-    fig, axes = plt.subplots((len(pulses) + 3) // 4, 4, figsize=(20, 5 * ((len(pulses) + 3) // 4)),
-                             squeeze=False, layout="constrained")
-    handles = {}
-    try:
-        for ax, (pulse, folder, audit) in zip(axes.flat, pulses):
-            plot_spatial_k(folder, spatial, hybridization=audit, ax=ax,
-                           title=f"t={pulse.t_fs:g} фс · DW=±{pulse.dw_half:.5g}")
-            for handle, label in zip(*ax.get_legend_handles_labels()):
-                handles.setdefault(label, handle)
-            ax.get_legend().remove()
-        for ax in list(axes.flat)[len(pulses):]:
-            ax.set_visible(False)
-        fig.legend(list(handles.values()), list(handles), loc="outside lower center", ncol=3)
-        fig.suptitle("Число Шмидта от ширины для разных длительностей")
-        fig.savefig(path, dpi=100)
-    finally:
-        plt.close(fig)
-
-
-def run(source, results_root, *, points=POINTS):
-    output = Path(results_root) / "studies" / STUDY_NAME
-    if not WINDOWS:
+def run(source, results_root, *, points=POINTS, degree=DEGREE, signal_label=SIGNAL_LABEL, idler_label=IDLER_LABEL,
+        classification=None, tracking=None, windows=None):
+    classification = CLASSIFICATION if classification is None else classification
+    tracking = TRACKING if tracking is None else tracking
+    workspace = Workspace(PROJECT_ROOT, results_root=results_root, allow_compute=True)
+    output = workspace.reports.path(STUDY_NAME)
+    windows = WINDOWS if windows is None else windows
+    if not windows:
         raise ValueError("Задай хотя бы одну длительность и полуширину окна")
     started_at = utc_now()
-    with publish_study(output) as work:
-        spatial = classify_spatial(source, work, degree=DEGREE, signal_label=SIGNAL_LABEL,
-                                   idler_label=IDLER_LABEL, classification=CLASSIFICATION, tracking=TRACKING)
+    with workspace.reports.publish(STUDY_NAME) as work:
+        spatial = classify_spatial(source, work, degree=degree, signal_label=signal_label,
+                                   idler_label=idler_label, classification=classification, tracking=tracking)
         reports, summaries = [], []
-        for duration, half_window in sorted(WINDOWS.items()):
+        for duration, half_window in sorted(windows.items()):
             print(f"t={duration:g} фс | DW=±{half_window:.7g} рад/фс", flush=True)
             pulse = PulseConfig(duration, half_window, points)
             folder = work / f"t_{duration:g}fs"
@@ -98,12 +73,12 @@ def run(source, results_root, *, points=POINTS):
         summary.to_csv(work / "summary.csv", index=False)
         plot_width_summary(work / "K_overview.png", spatial, reports)
         plot_duration_summary(summary, work / "K_vs_duration.png")
-        settings = report_metadata(
-            source, work, identity=reports[0][2].identity, windows=WINDOWS, points=points,
-            classification=CLASSIFICATION, spectra_at_fs=SPECTRA_AT_FS, spectral_fraction=SPECTRAL_FRACTION,
+        settings = ReportStore.metadata(
+            source, work, identity=reports[0][2].identity, windows=windows, points=points,
+            classification=classification, spectra_at_fs=SPECTRA_AT_FS, spectral_fraction=SPECTRAL_FRACTION,
             mixing_limit=MIXING_LIMIT, state="complete", completed_at=utc_now(),
         )
-        write_json(work / "settings.json", {**settings, "started_at": started_at})
+        write_manifest(work / "settings.json", {**settings, "started_at": started_at})
     return output
 
 

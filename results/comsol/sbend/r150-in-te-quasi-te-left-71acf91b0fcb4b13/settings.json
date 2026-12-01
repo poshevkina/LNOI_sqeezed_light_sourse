@@ -1,0 +1,169 @@
+{
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "comsol-sbend-result",
+    "references": {
+      "sections.npz": "11d33f84a961ebee3113700c64d9c0af5cf32881029dfcd2a5d9e17ceecf7ce9"
+    }
+  },
+  "recipe": {
+    "version": 3,
+    "source_sha256": "c70dce984cf9a652f6634d930b8877dadce7822537d0ac346185fee44cfdad00",
+    "parameters": {
+      "name": "r150-in-te",
+      "g_in": 4.0,
+      "g_out": 0.9,
+      "R1": 150.0,
+      "R2": 150.0,
+      "L_in": 3.0,
+      "L_out": 3.0,
+      "family": "quasi-TE",
+      "side": "left",
+      "mode_id": null,
+      "input_pair_ids": null,
+      "mesh_scale": 1.0,
+      "ln_hmax_um": 0.29,
+      "bulk_hmax_um": 0.7,
+      "transition": "input",
+      "launch_parity": null,
+      "direct_solver": "pardiso",
+      "spatial": 2
+    },
+    "sections": [
+      {
+        "version": 2,
+        "gap_um": 4.0,
+        "cross_width_um": 12.0,
+        "isolated": true,
+        "count": 12,
+        "shift": 2.15,
+        "grid": [
+          240,
+          200
+        ],
+        "width_um": 0.5,
+        "wavelength_um": 1.55,
+        "template": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
+        "silica": "8eb811bc77548a6d1978390701d1e5f6d0e4550aa79a9c739ab64174f381527c"
+      },
+      {
+        "version": 2,
+        "gap_um": 4.0,
+        "cross_width_um": 12.0,
+        "isolated": false,
+        "count": 12,
+        "shift": 2.15,
+        "grid": [
+          240,
+          200
+        ],
+        "width_um": 0.5,
+        "wavelength_um": 1.55,
+        "template": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
+        "silica": "8eb811bc77548a6d1978390701d1e5f6d0e4550aa79a9c739ab64174f381527c"
+      },
+      {
+        "version": 2,
+        "gap_um": 0.9,
+        "cross_width_um": 12.0,
+        "isolated": false,
+        "count": 12,
+        "shift": 2.15,
+        "grid": [
+          240,
+          200
+        ],
+        "width_um": 0.5,
+        "wavelength_um": 1.55,
+        "template": "9f026719c9185b914c2a0c51d1cacb8e5da2804eb5800859f7243d6590440b38",
+        "silica": "8eb811bc77548a6d1978390701d1e5f6d0e4550aa79a9c739ab64174f381527c"
+      }
+    ]
+  },
+  "modes": {
+    "isolated": {
+      "id": "2.15:0:10",
+      "family": "quasi-TE",
+      "vector_parity": -0.0003507653668383816,
+      "component_phase_cos": 0.8277278155262511,
+      "neff_real": 1.8258058731334426,
+      "neff_imag": -5.550608094395814e-09
+    },
+    "capture_fraction": 0.9999989955412862,
+    "localization_fraction": 0.9999839665992194,
+    "incoming": [
+      {
+        "id": "2.15:0:9",
+        "family": "quasi-TE",
+        "vector_parity": 0.9899414305086324,
+        "component_phase_cos": -0.9999998653373203,
+        "neff_real": 1.8257998952677061,
+        "neff_imag": -5.555615641846156e-09
+      },
+      {
+        "id": "2.15:0:10",
+        "family": "quasi-TE",
+        "vector_parity": -0.9899438618183988,
+        "component_phase_cos": 0.9999998653081922,
+        "neff_real": 1.8258109478491793,
+        "neff_imag": -5.546452161974538e-09
+      },
+      {
+        "id": "2.15:0:7",
+        "family": "quasi-TM",
+        "vector_parity": 0.9950852105881355,
+        "component_phase_cos": 0.9999997930039927,
+        "neff_real": 1.7880590486372014,
+        "neff_imag": -1.8366014456080144e-08
+      },
+      {
+        "id": "2.15:0:8",
+        "family": "quasi-TM",
+        "vector_parity": -0.9950834164989087,
+        "component_phase_cos": -0.9999997929756714,
+        "neff_real": 1.7880662472466828,
+        "neff_imag": -1.8443740151597433e-08
+      }
+    ],
+    "outgoing": [
+      {
+        "id": "2.15:0:9",
+        "family": "quasi-TE",
+        "vector_parity": 0.9999951745831209,
+        "component_phase_cos": -0.9999997462703861,
+        "neff_real": 1.8172155709098536,
+        "neff_imag": -1.4372452955216408e-11
+      },
+      {
+        "id": "2.15:0:10",
+        "family": "quasi-TE",
+        "vector_parity": -0.9999947001864345,
+        "component_phase_cos": 0.9999997249749127,
+        "neff_real": 1.8330066531764309,
+        "neff_imag": -1.3481046084705994e-12
+      },
+      {
+        "id": "2.15:0:8",
+        "family": "quasi-TM",
+        "vector_parity": 0.999992019246463,
+        "component_phase_cos": 0.9999993503276051,
+        "neff_real": 1.7914443357188037,
+        "neff_imag": -1.518028087177442e-11
+      },
+      {
+        "id": "2.15:0:7",
+        "family": "quasi-TM",
+        "vector_parity": -0.9999912374957273,
+        "component_phase_cos": -0.9999993659557626,
+        "neff_real": 1.784169628592469,
+        "neff_imag": -2.1350902450726743e-10
+      }
+    ]
+  },
+  "section_sha256": [
+    "e81200df33152aead3fa91e055bed179e5b3e6d63120e438235d056662a20d21",
+    "339cd6f48e7c1587e73686b430135b298bf188231d21630f144977ae3fa1ca0c",
+    "5ee1e052c54a3de2330c6064651ec4ceae26d17257075c16408cecab233ed570"
+  ],
+  "sha256": "11d33f84a961ebee3113700c64d9c0af5cf32881029dfcd2a5d9e17ceecf7ce9"
+}

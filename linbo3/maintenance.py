@@ -121,9 +121,9 @@ def manage_quarantine(project, name, *, purge=False):
 
 def audit(project, *, repair=False):
     project=Path(project).resolve();rows=[]
-    for status_path in sorted((project/'results/comsol').glob('*/status.json')):
+    for status_path in sorted((project/'results/comsol').rglob('status.json')):
         status=read_json(status_path); missing=[]
-        for ref in status_path.parent.glob('w_*/*_field.json'):
+        for ref in status_path.parent.glob('*/*_field.json'):
             value=read_json(ref)
             if not (ref.parent/value['npz']).resolve().is_file():missing.append(str(ref.relative_to(project)))
         active=None;lock=status_path.parent/'.run.lock'

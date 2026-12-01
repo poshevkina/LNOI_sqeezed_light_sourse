@@ -135,7 +135,7 @@ def plot_jsi_comparison(output, title, cases):
                              squeeze=False, layout="constrained", sharex=True, sharey=True)
     for ax, method in zip(axes.ravel(), cases):
         case = cases[method]
-        grid = case["plot_omega_rad_per_fs"]
+        grid = case["preview_omega_rad_per_fs"]
         detuning = grid - (grid[0] + grid[-1]) / 2
         im = ax.pcolormesh(detuning, detuning, case["plot_jsi"], cmap="inferno",
                            vmin=0, vmax=1, shading="auto")

@@ -1,11 +1,13 @@
-"""Field maps and coupling figures for the 2D directional coupler."""
+"""Field maps and coupling figures for the 2D and straight 3D couplers."""
 
 import matplotlib.pyplot as plt
 from matplotlib import patheffects
+from matplotlib.colors import LogNorm, SymLogNorm
 from matplotlib.patches import Polygon
 import numpy as np
 
-from .analysis import ridge_polygons, overlap
+from ...artifacts import atomic_path
+from .analysis import component_parity, ridge_polygons
 
 
 
@@ -224,12 +226,6 @@ def plot_tm_checks(output, pairs, verification):
     fig.savefig(output/"tm_turnover_checks.png",dpi=190);plt.close(fig)
 
 
-def component_parity(profile, axis):
-    """Scalar-component parity under x -> -x, measured independently of vector labels."""
-    field = profile.electric[axis]
-    return float(overlap(field, field[:, ::-1]).real)
-
-
 def plot_fixed_length_transfer(output, table, wavelength_um):
     """Do not interpolate a sparsely sampled oscillatory transfer function in gap."""
     fig, axes = plt.subplots(1,3,figsize=(15,4.8),layout="constrained")
@@ -260,3 +256,74 @@ def plot_fixed_length_transfer(output, table, wavelength_um):
     fig.suptitle("Двухмодовый прогноз: минимум передачи в одном сечении не означает слабую связь",fontsize=12)
     fig.savefig(output/"cross_power_200um.png",dpi=190)
     fig.savefig(output/"transfer_200um_three_panels.png",dpi=190);plt.close(fig)
+
+
+def plot_straight_case(output, model, data, power, *, input_left):
+    geometry = model.cross_section()
+    x, y = data["x_um"], data["y_um"]
+    z, left, right = power["z_um"], power["left_w"], power["right_w"]
+    _, axes = plt.subplots(1, 2, figsize=(9, 3.5), layout="constrained")
+    axes[0].plot(z, power["cross_fraction"], label="COMSOL 3D")
+    if input_left:
+        axes[0].plot(z, power["prediction_2d"], "--", label="2D two-mode prediction")
+    axes[0].set(ylabel="Cross power fraction", ylim=(0, 1.03))
+    axes[1].plot(z, left, label="Left half")
+    axes[1].plot(z, right, label="Right half")
+    axes[1].plot(z, left+right, ":", color="0.25", label="Net flux")
+    axes[1].set(ylabel="Power (W)")
+    for ax in axes:
+        ax.set_xlabel("Distance from input (µm)")
+        ax.legend()
+    stem = f"g_{model.gap_um:g}_{model.family}"
+    axes[0].figure.savefig(output / f"{stem}_power.png", dpi=165)
+    plt.close(axes[0].figure)
+    slices = data["electric_squared"]
+    fig, axes = plt.subplots(len(slices), 1, figsize=(6.5, 2*len(slices)), sharex=True,
+                             squeeze=False, layout="constrained")
+    outlines = ridge_polygons(geometry, model.width_um, model.gap_um)
+    limit = slices.max()
+    for ax, image, distance in zip(axes[:, 0], slices, data["slice_um"], strict=True):
+        color = ax.pcolormesh(x, y, image / limit, shading="nearest", cmap="inferno", vmin=0., vmax=1.)
+        draw_cross_section(ax, outlines, geometry.film_height_um, dark=True)
+        ax.set(xlim=(-model.gap_um/2-1.2, model.gap_um/2+1.2), ylim=(-.65, 1.25),
+               ylabel="y (µm)", title=f"Distance from input {distance:g} µm", aspect="equal")
+    axes[-1, 0].set_xlabel("x (µm)")
+    fig.colorbar(color, ax=axes[:, 0], label=r"Relative $|E|^2$")
+    fig.savefig(output / f"{stem}_fields.png", dpi=165)
+    plt.close(fig)
+
+
+def plot_straight_volume(path, model, data):
+    intensity = data["electric_squared_volume"]
+    flux = data["longitudinal_flux_w_m2"]
+    x, y, z = data["x_um"], data["y_um"], data["z_um"]
+    iy = int(np.argmax(intensity.sum(axis=(0, 2), dtype=np.float64)))
+    center = (model.gap_um + model.width_um) / 2
+    left, right = [int(np.argmin(abs(x-position))) for position in (-center, center)]
+    intensity_peak = max(float(intensity.max()), np.finfo(np.float32).tiny)
+    flux_peak = max(float(np.max(abs(flux))), np.finfo(np.float32).tiny)
+    intensity_norm = LogNorm(vmin=1e-5, vmax=1.)
+    flux_norm = SymLogNorm(linthresh=.01, vmin=-1., vmax=1.)
+    fig, axes = plt.subplots(2, 2, figsize=(10, 5.3), sharex=True, layout="constrained")
+
+    heat = axes[0, 0].pcolormesh(z, x, (intensity[:, iy] / intensity_peak).T,
+                                shading="nearest", cmap="inferno", norm=intensity_norm)
+    signed = axes[0, 1].pcolormesh(z, x, (flux[:, iy] / flux_peak).T,
+                                  shading="nearest", cmap="RdBu_r", norm=flux_norm)
+    axes[0, 0].set(title=fr"$|E|^2$ at y = {y[iy]:.2f} µm", ylabel="x (µm)")
+    axes[0, 1].set(title=fr"Signed forward flux at y = {y[iy]:.2f} µm", ylabel="x (µm)")
+    for ax in axes[0]:
+        ax.axhline(0, color=".6", linewidth=.7, linestyle=":")
+
+    for ax, index in zip(axes[1], (left, right), strict=True):
+        ax.pcolormesh(z, y, (intensity[:, :, index] / intensity_peak).T,
+                      shading="nearest", cmap="inferno", norm=intensity_norm)
+        ax.set(title=fr"$|E|^2$ at x = {x[index]:.2f} µm",
+               ylabel="y (µm)", xlabel="Distance from input (µm)")
+    fig.colorbar(heat, ax=[axes[0, 0], *axes[1]], label=r"Relative $|E|^2$")
+    fig.colorbar(signed, ax=axes[0, 1], label="Relative signed power flux")
+    try:
+        with atomic_path(path) as temporary:
+            fig.savefig(temporary, dpi=160)
+    finally:
+        plt.close(fig)

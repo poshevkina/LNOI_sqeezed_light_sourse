@@ -1,4 +1,11 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "config",
+    "references": {
+      "../../../linbo3/comsol_models/coupler_3d/lnoi_coupler_3d_ports.mph": "8cfe7ffb725f8d37b2eaafb6d5cfba32663d29af3c82ccc618f0428f80681f3f"
+    }
+  },
   "gap_um": 0.8,
   "requested_layers": 16,
   "source_2d": "../coupled-modes",

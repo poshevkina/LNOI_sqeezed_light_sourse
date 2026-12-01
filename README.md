@@ -60,23 +60,30 @@
 
 ## Быстрый старт
 
+Для одного S-изгиба начните с [редактируемого сценария](studies/sbend_walkthrough.py).
+Команда `python -m studies.sbend_walkthrough` покажет, какие поля и расчёты доступны.
+Описание действий и пример Python API приведены в [руководстве по S-изгибу](docs/sbend.md).
+
+Для ручной проверки в COMSOL Desktop доступны модели R25 со встроенными профилями [quasi-TE](linbo3/comsol_models/sbend/desktop/r25-quasi-te-left.mph) и [quasi-TM](linbo3/comsol_models/sbend/desktop/r25-quasi-tm-left.mph). Для R150 см. [настройки сетки и решателя](docs/sbend-comsol-run.md) и [отчёт по передаче всего BS](results/studies/sbend-chain-r150-bs/README.md).
+
+[Передача готовых 3D-полей и решённых моделей R150 коллеге](docs/sbend-handoff.md)
+
 ### 1. Подготовить окружение
 
-Нужны **Python ≥ 3.11** и установленная совместимая **COMSOL Multiphysics** с лицензией на физику используемой модели. COMSOL не входит в репозиторий. Для запуска решателя из Python дополнительно нужны `MPh` и `JPype1`.
+Для просмотра сохранённых отчётов нужен **Python ≥ 3.11**. Для нового расчёта установите **COMSOL Multiphysics** с подходящей лицензией и Python-зависимости из набора `comsol`.
 
 Скачайте репозиторий и откройте терминал **в его корневой папке**:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip install MPh JPype1
+.\.venv\Scripts\python.exe -m pip install -e ".[notebooks,comsol]"
 ```
 
 На Linux/macOS используйте `.venv/bin/python` вместо `.\.venv\Scripts\python.exe`. Установку и обнаружение COMSOL на конкретной системе нужно проверить отдельно.
 
 ### 2. Рассчитать исходные поля
 
-В новых сценариях параметры COMSOL задаются в Python. Для совместимости прежние настройки доступны в [`run_config_comsol.json`](run_config_comsol.json).
+Параметры задаются на экземплярах моделей в Python. Для обычного запуска одиночного волновода используйте [`run_config_comsol.json`](run_config_comsol.json).
 
 ```powershell
 .\.venv\Scripts\python.exe -m linbo3 --config run_config_comsol.json
@@ -106,7 +113,7 @@ COMSOL сохраняет таблицы в `results/comsol/`, а карты п�
 `--comsol-run <имя-папки>` или `--comsol-dir <путь>`, чтобы указать конкретные данные.
 Флаг `--results-root <путь>` задаёт каталог отчётов и кэша.
 Для нового исследования добавьте модуль в studies/. Функция run принимает
-каталог исходных данных и корень результатов. Контекст publish_study
+каталог исходных данных и корень результатов. Контекст ReportStore.publish
 предоставляет временную папку для отчёта, а cache_root указывает библиотечным
 расчётам, где хранить общие случаи SPDC.
 Для быстрой проверки используйте `--points 101`. Все сценарии читают сохранённые поля COMSOL.
@@ -204,13 +211,13 @@ python -m linbo3.compact_cases --apply
 
 | Модули | Назначение |
 |---|---|
-| `pipeline.py`, `comsol.py` | COMSOL, локальные материалы, извлечение полей и продолжение расчёта |
+| `linbo3/comsol_models/` | Четыре публичных класса MPH и общие операции COMSOL |
 | `modes.py`, `saved_modes.py` | Отбор и отслеживание решений, аудит сохранённых данных |
 | `mode_classification.py` | Пространственные профили, поляризация и метки |
 | `interpolation.py`, `polynomial.py` | Полиномы по ω и организация аппроксимации |
 | `spdc.py`, `sweep.py` | JSA, JSI, SVD и K |
-| `case_cache.py`, `artifacts.py`, `study_output.py` | Кэш случаев и публикация отчётов |
-| `spectral_projections.py`, `compact_cases.py` | Точные проекции JSI и уплотнение старых случаев |
+| `case_cache.py`, `artifacts.py`, `storage.py` | Кэш случаев и публикация отчётов |
+| `spdc.py`, `compact_cases.py` | Точные проекции JSI и уплотнение старых случаев |
 | `spatial_workflow.py`, `pulse_series.py` | Пространственное отслеживание, один импульс и графики серии |
 | `marginal_spectra.py`, `pump_hybridization.py` | Спектры, FWHM и спектральный аудит накачки |
 | `interpolation_study.py`, `single_degree.py` | Сравнение полиномов и прежний сценарий |
@@ -245,11 +252,14 @@ python -m studies.coupled_modes --solve
 
 Для прямого каплера действует обновлённая схема: только зазор 0,8 мкм; TE и TM; n_eff из 2D → четыре Boundary Mode Analysis → Frequency Domain. Запуск: `python -m studies.coupler_3d --solve`. Описание прежних пользовательских портов и сравнения 7/14/28 относится к исторической реализации. Подробности: docs/coupler-3d.md.
 
+Отдельные команды для подготовки E/H-базиса, экспорта полей из решённой MPH
+и Python-разложения на четыре моды описаны в [руководстве по прямому каплеру](docs/coupler-3d.md#ручной-экспорт-и-разложение-выходного-поля).
+
 ## Подготовка копии для расчётов
 
 Эта Git-версия включает код, три главных ноутбука без сохранённых выводов, исходные MPH и таблицы материалов. В Git также хранятся [отчёты SPDC и компактные расчётные данные](results/README.md). Карты полей, полные JSA, рабочие снимки COMSOL и служебные файлы расчётов хранятся локально.
 
-1. Установите зависимости из requirements.txt, MPh и JPype1; нужен COMSOL соответствующей версии.
+1. Установите проект через `pip install -e ".[notebooks,comsol]"`. Для решения нужен COMSOL соответствующей версии.
 2. Для каплера и S-элемента сначала создайте рабочий 2D-шаблон:
 
 ```powershell

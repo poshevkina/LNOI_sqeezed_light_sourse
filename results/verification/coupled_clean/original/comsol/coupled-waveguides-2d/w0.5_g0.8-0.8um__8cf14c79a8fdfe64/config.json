@@ -1,4 +1,11 @@
 {
+  "_artifact": {
+    "schema_version": 1,
+    "kind": "config",
+    "references": {
+      "../../../../../../../linbo3/comsol_models/coupled/coupled_waveguides_2d_original.mph": "f198eb111201de0d51c9e77aa9db361c0cea399db78755fc2356c0020aabff3a"
+    }
+  },
   "model_sha256": "f198eb111201de0d51c9e77aa9db361c0cea399db78755fc2356c0020aabff3a",
   "material_sha256": {
     "n_SiO2.txt": "6eb7bcf9058132317781f6e5707a44fac399bfb844494183764e9616968d1924"

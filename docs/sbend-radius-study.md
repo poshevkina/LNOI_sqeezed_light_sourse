@@ -131,12 +131,12 @@ relative phase** вычисляет те же величины методом и
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from linbo3.comsol_models.sbend.outlet import load_output
+from linbo3.comsol_models.result_cache import ComsolResultCache
 
 report = Path("results/studies/sbend-radii")
 summary = pd.read_csv(report / "summary.csv")
 case = summary.query("name == 'r25' and family == 'quasi-TE' and status == 'solved'").iloc[0]
-out = load_output(report / case["npz"])
+out = ComsolResultCache.load_sbend_output(report / case["npz"])
 even, odd = out.coefficients("quasi-TE", direction="forward")
 phase_odd_minus_even = np.angle(odd * even.conjugate())
 

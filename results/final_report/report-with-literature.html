@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ru" xml:lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Светоделитель и поляризационный делитель на LNOI — версия с
+литературой</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+<h2
+id="проектирование-светоделителя-и-поляризационного-делителя-на-lnoi">Проектирование
+светоделителя и поляризационного делителя на LNOI</h2>
+<p>Для работы на длине волны 1550 нм рассмотрены две конструкции
+направленного ответвителя на тонкоплёночном ниобате лития на изоляторе
+(LNOI): светоделитель (BS) и поляризационный делитель (PBS). В обеих
+конструкциях используются одинаковые S-образные переходы. Рабочий режим
+задаётся длиной прямого участка между ними. Поляризационное разделение
+на тонкоплёночном ниобате лития ранее было экспериментально показано в
+структуре с асимметричными направленными ответвителями. В
+рассматриваемой конструкции ширины гребней одинаковы, а геометрия
+входного и выходного переходов зеркальна. <a
+href="https://doi.org/10.1109/JLT.2022.3203409">Wu и др., <em>Journal of
+Lightwave Technology</em> (2022)</a></p>
+<h3 id="геометрия-и-модовая-модель">Геометрия и модовая модель</h3>
+<p>В модели ширина гребней составляет 0,50 мкм, толщина плёнки LiNbO₃ —
+0,60 мкм, толщина остаточной плёнки — 0,30 мкм, угол боковой стенки —
+62,5°. Зазор между верхними краями гребней составляет 4,0 мкм на входе и
+выходе и 0,90 мкм в области взаимодействия. При сближении каждый
+волновод проходит две круговые дуги радиуса 150 мкм. Выходной переход
+повторяет геометрию входного в обратном порядке. Длина
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
+измеряется между концами изгибов и включает два узких прямых подвода по
+3 мкм.</p>
+<figure>
+<img src="Geometry.png"
+alt="Геометрия светоделителя и поляризационного делителя" />
+<figcaption aria-hidden="true">Геометрия светоделителя и
+поляризационного делителя</figcaption>
+</figure>
+<p><em>Вид сверху. Серым выделены широкие подводы, бежевым — прямая пара
+между изгибами. Поперечный масштаб увеличен.</em> <a
+href="Geometry-en.png">Английские подписи</a></p>
+<p>Во внешних сечениях поле представлено четырьмя локализованными
+каналами: фундаментальными quasi-TE и quasi-TM модами левого и правого
+плеч. Далее эти поляризации обозначены TE₀ и TM₀. Базис узкой пары
+состоит из четырёх супермод
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mrow><mi mathvariant="normal">T</mi><mi mathvariant="normal">E</mi></mrow><mo>+</mo></msub><mo>,</mo><msub><mrow><mi mathvariant="normal">T</mi><mi mathvariant="normal">E</mi></mrow><mo>−</mo></msub><mo>,</mo><msub><mrow><mi mathvariant="normal">T</mi><mi mathvariant="normal">M</mi></mrow><mo>+</mo></msub><mo>,</mo><msub><mrow><mi mathvariant="normal">T</mi><mi mathvariant="normal">M</mi></mrow><mo>−</mo></msub></mrow><annotation encoding="application/x-tex">\mathrm{TE}_{+},\mathrm{TE}_{-},\mathrm{TM}_{+},\mathrm{TM}_{-}</annotation></semantics></math>.
+Знаки относятся к чётности при поперечном отражении векторных полей
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝐄</mi><annotation encoding="application/x-tex">\mathbf E</annotation></semantics></math>
+и
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝐇</mi><annotation encoding="application/x-tex">\mathbf H</annotation></semantics></math>.
+Для TE-мод чётность доминирующей компоненты
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>E</mi><mi>x</mi></msub><annotation encoding="application/x-tex">E_x</annotation></semantics></math>
+имеет противоположный знак по сравнению с векторной чётностью.</p>
+<p>Комплексные матрицы передачи
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><mo>,</mo><msub><mi>T</mi><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>∈</mo><msup><mi>ℂ</mi><mrow><mn>4</mn><mo>×</mo><mn>4</mn></mrow></msup></mrow><annotation encoding="application/x-tex">T_\mathrm{in},T_\mathrm{out}\in\mathbb C^{4\times4}</annotation></semantics></math>
+получены из 3D-расчётов S-переходов в COMSOL 6.4 (Electromagnetic Waves,
+Frequency Domain) проекцией комплексных полей
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐄</mi><mo>,</mo><mi>𝐇</mi></mrow><annotation encoding="application/x-tex">\mathbf E,\mathbf H</annotation></semantics></math>
+на моды, нормированные по потоку мощности. Входной переход рассчитан при
+раздельном возбуждении TE₀ и TM₀ слева. Столбцы для правого входа
+восстановлены поперечным отражением, которое проверено отдельным
+запуском правой TE₀. Для выходного перехода отклики на две супермоды
+каждой поляризации восстановлены по векторной чётности из расчёта с их
+одновременным возбуждением. Расчёт элемента ведётся на согласованных
+опорных плоскостях. Подобное разделение направленного ответвителя на
+прямые и изогнутые участки ранее применялось для кремниевых структур. <a
+href="https://doi.org/10.1038/s41598-017-07618-6">Chen и др.,
+<em>Scientific Reports</em> (2017)</a></p>
+<p>В первом проходе через устройство выходные амплитуды определяются
+выражением
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐚</mi><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>=</mo><msub><mi>T</mi><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">t</mi></mrow></msub><mspace width="0.167em"></mspace><mi>D</mi><mo stretchy="false" form="prefix">(</mo><mi>L</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>T</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><mspace width="0.167em"></mspace><msub><mi>𝐚</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>D</mi><mrow><mi>j</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>L</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi mathvariant="normal">exp</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>−</mi><mi>i</mi><msub><mi>β</mi><mi>j</mi></msub><mi>L</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>β</mi><mi>j</mi></msub><mo>=</mo><mfrac><mrow><mn>2</mn><mi>π</mi><msub><mi>n</mi><mrow><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow><mo>,</mo><mi>j</mi></mrow></msub></mrow><mi>λ</mi></mfrac><mi>.</mi></mrow><annotation encoding="application/x-tex">
+\mathbf a_{\mathrm{out}}
+ = T_{\mathrm{out}}\,D(L)\,T_{\mathrm{in}}\,\mathbf a_{\mathrm{in}},
+\qquad
+D_{jj}(L)=\exp(-i\beta_j L),\qquad
+\beta_j=\frac{2\pi n_{\mathrm{eff},j}}{\lambda}.
+</annotation></semantics></math> Используется временное соглашение
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>e</mi><mrow><mi>i</mi><mi>ω</mi><mi>t</mi></mrow></msup><annotation encoding="application/x-tex">e^{i\omega t}</annotation></semantics></math>.
+Комплексные эффективные показатели
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>n</mi><mrow><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi></mrow><mo>,</mo><mi>j</mi></mrow></msub><annotation encoding="application/x-tex">n_{\mathrm{eff},j}</annotation></semantics></math>
+получены из 2D-расчёта собственного поперечного сечения прямой пары.
+Фазовый набег по всей прямой паре учитывается в
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo stretchy="false" form="prefix">(</mo><mi>L</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">D(L)</annotation></semantics></math>
+один раз. В численной разбивке можно оставить по 3 мкм прямой пары
+внутри каждой модели перехода, а оставшийся участок длиной
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℓ</mi><mo>=</mo><mi>L</mi><mo>−</mo><mn>6</mn><mspace width="0.167em"></mspace><mrow><mi mathvariant="normal">м</mi><mi mathvariant="normal">к</mi><mi mathvariant="normal">м</mi></mrow></mrow><annotation encoding="application/x-tex">\ell=L-6\,\mathrm{мкм}</annotation></semantics></math>
+учитывать отдельной матрицей распространения. Тогда фазу двух подводов
+включают в матрицы переходов. В численном сравнении два левых входа
+возбуждаются по отдельности. Мощность каждого выходного канала
+нормируется на сумму мощностей четырёх направляемых выходных
+каналов.</p>
+<h3 id="выбор-рабочих-длин-и-распределение-мощности">Выбор рабочих длин
+и распределение мощности</h3>
+<p>Для сравнения рассмотрена идеальная однородная пара с тем же
+поперечным сечением. При возбуждении равной по мощности суперпозиции
+двух супермод одной поляризации, локализованной в левом плече,
+пренебрежение затуханием даёт долю мощности справа
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mrow><mi mathvariant="normal">sin</mi><mo>&#8289;</mo></mrow><mn>2</mn></msup><mo stretchy="false" form="prefix">[</mo><mrow><mi mathvariant="normal">Re</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>β</mi><mo>+</mo></msub><mo>−</mo><msub><mi>β</mi><mo>−</mo></msub><mo stretchy="false" form="postfix">)</mo><mi>L</mi><mi>/</mi><mn>2</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\sin^2[\operatorname{Re}(\beta_+-\beta_-)L/2]</annotation></semantics></math>.
+Длина первой полной перекачки идеальной пары составляет 49,08 мкм для
+TE₀ и 106,53 мкм для TM₀. S-переходы меняют относительные амплитуды и
+фазы супермод. В полной связке первые максимумы мощности в правом канале
+с сохранением поляризации смещаются к 34,04 и 100,67 мкм
+соответственно.</p>
+<figure>
+<img src="length-comparison.png"
+alt="Передача TE и TM в полной связке и идеальной прямой паре" />
+<figcaption aria-hidden="true">Передача TE и TM в полной связке и
+идеальной прямой паре</figcaption>
+</figure>
+<p><em>Доля мощности в правом плече при раздельном возбуждении TE₀ и TM₀
+слева. Сплошные линии рассчитаны для полной структуры с S-переходами.
+Пунктир показывает модель идеальной прямой пары. Вертикальные линии
+отмечают выбранные длины BS и PBS.</em> <a
+href="length-comparison-en.png">Английские подписи</a></p>
+<p><strong>Светоделитель.</strong> При
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mn>253</mn><mo>,</mo><mn>30</mn></mrow><annotation encoding="application/x-tex">L=253{,}30</annotation></semantics></math>
+мкм модель даёт 49,74 % направляемой выходной мощности справа и 50,26 %
+слева для каждого из двух раздельных возбуждений, TE₀ и TM₀. В долю
+каждого плеча входят обе выходные поляризации. При той же длине
+идеальная прямая пара дала бы справа 93,72 % мощности для TE₀ и 31,26 %
+для TM₀.</p>
+<figure>
+<img src="bs-both-basis-graph.png"
+alt="Доли выходной мощности и перекачка для BS" />
+<figcaption aria-hidden="true">Доли выходной мощности и перекачка для
+BS</figcaption>
+</figure>
+<p><em>Светоделитель. (a) Доля мощности справа в окрестности выбранной
+длины между изгибами. (b) Распределение по четырём выходным каналам. (c,
+d) Доли локального потока в двух половинах узкой пары при входном
+возбуждении TE₀ и TM₀ соответственно.</em> <a
+href="bs-both-basis-graph-en.png">Английские подписи</a></p>
+<p><strong>Поляризационный делитель.</strong> При
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mn>85</mn><mo>,</mo><mn>82</mn></mrow><annotation encoding="application/x-tex">L=85{,}82</annotation></semantics></math>
+мкм модель направляет TE₀ преимущественно в левое плечо, а TM₀ — в
+правое. В нужном плече с учётом обеих выходных поляризаций находится
+96,36 % направляемой мощности для входа TE₀ и 95,53 % для входа TM₀.
+Если учитывать только канал с нужным плечом и исходной поляризацией,
+доля составляет 93,45 % для каждого входа. При той же длине идеальная
+прямая пара дала бы справа 14,80 % мощности для TE₀ и 90,96 % для
+TM₀.</p>
+<figure>
+<img src="pbs-te-left-graph.png"
+alt="Доли выходной мощности и перекачка для PBS" />
+<figcaption aria-hidden="true">Доли выходной мощности и перекачка для
+PBS</figcaption>
+</figure>
+<p><em>Поляризационный делитель. (a) Доля мощности справа в окрестности
+выбранной длины между изгибами. (b) Распределение по четырём выходным
+каналам. (c, d) Доли локального потока в двух половинах узкой пары при
+входном возбуждении TE₀ и TM₀ соответственно.</em> <a
+href="pbs-te-left-graph-en.png">Английские подписи</a></p>
+<h3 id="обсуждение-и-численная-проверка">Обсуждение и численная
+проверка</h3>
+<p>Рабочая 3D-сетка имела максимальные размеры элементов 0,29 мкм в
+LiNbO₃ и 0,70 мкм в окружении. Для контрольного левого TE-прогона
+сравнение с более мелкой сеткой дало максимальное изменение отдельной
+модовой мощности на 2,14 процентного пункта относительно входных 1 Вт и
+изменение относительной фазы TE-супермод на 0,0025 рад. Невязка проверки
+взаимности достигла 0,157 по комплексной амплитуде. Приведённые доли
+характеризуют распределение расчётного выходного потока, а выбранные
+длины задают геометрию для дальнейшей проверки. Абсолютную эффективность
+и вносимые потери следует оценивать после независимой проверки баланса
+мощности и сеточной сходимости. <a
+href="https://doi.org/10.1103/PhysRevA.87.013838">Модовая формулировка
+взаимности: Svendsen и др., <em>Physical Review A</em> (2013)</a></p>
+<h3 id="дополнительные-рисунки-и-диагностика">Дополнительные рисунки и
+диагностика</h3>
+<ul>
+<li><a href="g_0.9_quasi-TE.png">Супермоды TE при зазоре 0,90 мкм</a> и
+<a href="g_0.9_quasi-TM.png">супермоды TM</a>.</li>
+<li><a href="bs-both-basis.png">Карты полей светоделителя</a> и <a
+href="pbs-te-left.png">поляризационного делителя</a> при раздельных
+входах.</li>
+<li><a href="R_150_TE_IN.png">Продольные проекции входного перехода
+R150</a> и <a href="R_150_TE_OUT.png">выходного перехода R150</a>.</li>
+</ul>
+<p><strong>Перенос излучения при малом радиусе изгиба.</strong> На карте
+потока для радиуса 15 мкм видно, что в области изгиба энергия
+распространяется от возбуждённого волновода в сторону соседнего. Это
+позволяет предположить, что часть излучения, вышедшего из первого
+волновода, могла захватываться соседним и возбуждать в нём несколько
+направляемых мод.</p>
+<figure>
+<img src="S_15_TE.png"
+alt="Карты поля и потока энергии в S-переходе с радиусом 15 мкм при возбуждении quasi-TE" />
+<figcaption aria-hidden="true">Карты поля и потока энергии в S-переходе
+с радиусом 15 мкм при возбуждении quasi-TE</figcaption>
+</figure>
+<p><em>На верхней правой панели стрелками показано направление переноса
+энергии в проекции сверху.</em></p>
+</body>
+</html>

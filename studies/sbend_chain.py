@@ -65,13 +65,18 @@ def measure_output(outgoing, fields, launch):
                 wide_transmitted_power=transmission_power)
 
 
-def assemble(input_te, input_tm, output_columns, wide, narrow, launch, narrow_modes, wide_modes):
+def scattering_columns(input_te, input_tm, output_columns, narrow_modes, wide_modes):
     p_wide, p_narrow = mode_parities(wide_modes), mode_parities(narrow_modes)
     inputs = (input_te, input_te.mirrored(p_wide, p_narrow), input_tm, input_tm.mirrored(p_wide, p_narrow))
     outlets = separated_output_columns(output_columns, narrow_modes, wide_modes)
     incident = [np.r_[c.incident, c.return_wave] for c in inputs] + [np.r_[c.return_wave, c.incident] for c in outlets]
     outgoing = [np.r_[c.reflected, c.transmitted] for c in inputs] + [np.r_[c.transmitted, c.reflected] for c in outlets]
-    scattering = fitted_matrix(np.column_stack(incident), np.column_stack(outgoing))
+    return np.column_stack(incident), np.column_stack(outgoing)
+
+
+def assemble(input_te, input_tm, output_columns, wide, narrow, launch, narrow_modes, wide_modes):
+    incident, outgoing = scattering_columns(input_te, input_tm, output_columns, narrow_modes, wide_modes)
+    scattering = fitted_matrix(incident, outgoing)
 
     chain = Chain(modal_beta(narrow_modes), launch, scattering[4:, :4], scattering[:4, 4:],
                   scattering[4:, 4:], scattering[:4, :4], readout=wide_arm_basis(launch, wide.gram))

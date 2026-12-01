@@ -175,7 +175,7 @@ def _phase_plot(output, evaluate, cases, lead):
     _csv(output / "coherent-phase.csv", ("case", "between_bends_um", "relative_phase_rad", "right_fraction"), rows)
 
 
-def write_design_report(source, output, geometry, width):
+def write_design_report(source, output, geometry, width, *, top_view=None):
     wide_lead, lead = geometry[-2:]
     path = source / "matrices.npz"
     chain, _, matrices = _read_chain(path)
@@ -225,14 +225,20 @@ def write_design_report(source, output, geometry, width):
                            before_exit=before_exit[1], offdiag=abs((hr-hl)[0,1]),
                            reflection_delta=float(np.max(abs(reflected-p)))))
     _csv(output / "candidates.csv", ("mode", "insert_um", "between_bends_um", "input", *PORTS,
-         "right_fraction", "right_fraction_before_second_bend", "total_w", "coherent_right_min", "coherent_right_max"),
+         "right_fraction", "right_fraction_before_second_bend", "total_w", "coherent_right_min", "coherent_right_max",
+         "title"),
          ((item["slug"], item["insert"], item["arc"], label, *item["channels"][:, drive],
-           item["right"][drive], item["before_exit"][drive], item["total"][drive], *item["bounds"])
+           item["right"][drive], item["before_exit"][drive], item["total"][drive], *item["bounds"], item["title"])
           for item in values for drive, label in enumerate(FAMILIES)))
-    _write_report(output, values, geometry, wide_lead)
+    _write_report(output, values, geometry, wide_lead, top_view)
 
 
-def _write_report(output, values, geometry, wide_lead):
+def _write_report(output, values, geometry, wide_lead, top_view):
+    def top_image(slug, title):
+        if top_view is not None and (top_view / f"{slug}.png").is_file():
+            return f"\n\n![{title}](../{top_view.name}/{slug}.png)"
+        return ""
+
     lead = geometry[-1]
     bs, universal = values[2:4]
     sections = []
@@ -254,7 +260,7 @@ def _write_report(output, values, geometry, wide_lead):
 
 При любых когерентных амплитудах входных TE/TM доля справа лежит в пределах {lower:.1f}–{upper:.1f}%. Максимальная поправка от повторных отражений на этой длине составляет {item['reflection_delta']:.4f} Вт на один выходной канал в расчёте при 1 Вт на входе.
 
-![Передача по длине и перекачка внутри пары для режима {title}]({slug}.png)
+![Передача по длине и перекачка внутри пары для режима {title}]({slug}.png){top_image(slug, f"Карта полей сверху · {title}")}
 
 [Окрестность длины]({slug}-length.csv) · [Численная перекачка вдоль пары]({slug}-inside.csv)""")
     details = "\n\n".join(sections)
@@ -280,7 +286,7 @@ def _write_report(output, values, geometry, wide_lead):
 
 Ровное деление для любого входа требует \(H_R=H_L\). Для отношения \(P_R/(P_R+P_L)\) границы по любым входным амплитудам получаются из обобщённых собственных значений пары \(H_R,\,H_R+H_L\). У точки, где отдельные TE и TM дают примерно по {100*bs["right"][0]:.1f}% справа, перекрёстный элемент \(|(H_R-H_L)_{{12}}|\) достигает {bs["offdiag"]:.3f}. Доля справа для произвольной когерентной поляризации там меняется от **{100*bs["bounds"][0]:.1f}% до {100*bs["bounds"][1]:.1f}%**. Лучший результат по худшему когерентному входу во всём скане — **{100*universal["bounds"][0]:.1f}–{100*universal["bounds"][1]:.1f}%**. Светлая область на графике показывает границы по любым весам и фазам. Красная кривая меняет только фазу при равном весе двух входных мод.
 
-![Зависимость доли в правом плече от фазы и весов TE/TM](coherent-phase.png)
+![Зависимость доли в правом плече от фазы и весов TE/TM](coherent-phase.png){top_image("coherent", "Карты полей при когерентной подаче TE и TM с фазами 0 и π")}
 
 В силу численного нарушения пассивности величина перекрёстной связи нуждается в независимой проверке. Для настоящего поляризационно-независимого BS важно проверить не только отношение между плечами, но и полную передачу, поляризацию в каждом плече и фазовый отклик. Здесь рассчитан только режим на 1550 нм при фиксированной геометрии.
 

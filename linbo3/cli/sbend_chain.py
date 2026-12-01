@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+from shutil import copy2
 from queue import Empty, Queue
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from linbo3.comsol_models.coupled.model import CoupledWaveguides2D
 from linbo3.comsol_models.sbend.model import SBendCoupler3D
 from linbo3.comsol_models.sbend.sections import MODEL_PATH, ROOT, SOURCE, check_materials
 from linbo3.workspace import Workspace
-from studies.sbend_chain import assemble, measure_output, mode_parities, reference_column, run_transition
+from studies.sbend_chain import assemble, measure_output, mode_parities, reference_column, run_transition, scattering_columns
 from studies.sbend_coupler import input_sections
 
 
@@ -143,6 +144,8 @@ def main(argv=None):
     actions.add_argument("--report-bs", action="store_true", help="передача всего BS и общий вход TE + TM")
     actions.add_argument("--audit-propagation", action="store_true", help="проверка опорных плоскостей и перекачки по готовым полям")
     actions.add_argument("--design-study", action="store_true", help="подбор длины BS/PBS по готовым матрицам")
+    actions.add_argument("--export-top-view", action="store_true", help="экспорт комплексных E/H из сохранённых решённых MPH")
+    actions.add_argument("--top-view", action="store_true", help="когерентные карты сверху по готовым полям")
     actions.add_argument("--report", action="store_true")
     actions.add_argument("--series", action="store_true", help="четыре прогона на рабочей сетке и отчёт")
     actions.add_argument("--worker", choices=tuple(name for name in CASES if name != "pilot-te"), help=argparse.SUPPRESS)
@@ -171,8 +174,12 @@ def main(argv=None):
 
             name = f"{report}-design"
             geometry = tuple(config["geometry"][key] for key in ("g_in", "g_out", "R1", "R2", "L_in", "L_out"))
+            existing_pdf = workspace.reports.path(name) / "README.pdf"
             with workspace.reports.publish(name) as output:
-                write_design_report(workspace.reports.path(report), output, geometry, WIDTH_UM)
+                write_design_report(workspace.reports.path(report), output, geometry, WIDTH_UM,
+                                    top_view=workspace.reports.path(f"{report}-top-view"))
+                if existing_pdf.is_file():
+                    copy2(existing_pdf, output / existing_pdf.name)
             print(workspace.reports.path(name))
             return 0
         if args.report_bs:
@@ -268,6 +275,14 @@ def main(argv=None):
         if required_missing:
             raise FileNotFoundError("Запустите отдельно: " + ", ".join(f"--solve {name}" for name in required_missing))
 
+        if args.export_top_view:
+            from linbo3.comsol_models.sbend.top_view_export import load_top_fields
+
+            for name in (*PRODUCTION_CASES, "mirror-te"):
+                if name in results:
+                    load_top_fields(results[name], export=True, cores=args.cores)
+            return 0
+
         fields = {name: jobs[name].build_profiles(isolated=isolated, wide=wide, narrow=narrow)
                   for name in ("in-te", "in-tm")}
         left_te, left_tm = fields["in-te"], fields["in-tm"]
@@ -285,6 +300,19 @@ def main(argv=None):
             return 0
         chain, reciprocity = assemble(columns["in-te"], columns["in-tm"], outgoing, left_te.incoming,
                                       left_te.outgoing, launch, left_te.modes["outgoing"], left_te.modes["incoming"])
+
+        if args.top_view:
+            from linbo3.comsol_models.sbend.top_view import write_top_view
+
+            name = f"{report}-top-view"
+            incident, _ = scattering_columns(columns["in-te"], columns["in-tm"], outgoing,
+                                              left_te.modes["outgoing"], left_te.modes["incoming"])
+            geometry = tuple(config["geometry"][key] for key in ("g_in", "g_out", "R1", "R2", "L_in", "L_out"))
+            with workspace.reports.publish(name) as output:
+                write_top_view(output, workspace.reports.path(f"{report}-design"), results, chain,
+                               left_te, incident, geometry)
+            print(workspace.reports.path(name))
+            return 0
 
         if args.audit_propagation:
             from linbo3.comsol_models.sbend.chain_report import _mesh_comparison

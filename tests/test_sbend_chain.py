@@ -10,6 +10,7 @@ from linbo3.comsol_models.sbend.spatial import centerlines
 from linbo3.comsol_models.sbend.model import _set_ports
 from linbo3.comsol_models.sbend.checkpoint import checkpoint_path, checkpoint_time, save_checkpoint
 from linbo3.comsol_models.sbend.design_report import fraction_bounds
+from linbo3.comsol_models.sbend.top_view import _central_fields
 from linbo3.coupler_chain import Chain, fitted_matrix, translate, wide_arm_basis
 from studies.sbend_chain import Column, assemble, measure_output
 from linbo3.modal_projection import Basis
@@ -63,6 +64,20 @@ class ChainTests(unittest.TestCase):
             np.testing.assert_allclose(
                 shifted.through(28, round_trips=reflections),
                 chain.through(34, round_trips=reflections), atol=1e-13)
+
+    def test_top_view_backward_wave_arrives_at_input_with_round_trip_phase(self):
+        chain = self.chain
+        chain.narrow_reflection[:] = .1 * np.eye(4)
+        length = 27.0
+        drive = np.array([1., 0, 0, 0])
+        forward = np.zeros((4, 6, 1, 1), dtype=np.complex64)
+        reverse = np.zeros_like(forward)
+        forward[:, :4, 0, 0] = np.eye(4)
+        reverse[:, 4, 0, 0] = 1
+        _, end, back = _central_fields(chain, drive, length, np.array([0., length]), (forward, reverse))
+        first = chain.launched_modes(length, round_trips=True) @ drive
+        np.testing.assert_allclose(end, chain.propagation(length) @ first)
+        np.testing.assert_allclose(back, chain.propagation(2*length) @ first * .1)
 
     def test_fit_uses_measured_drive_phase_and_amplitude(self):
         drives = np.diag([.8j, -.9j, .95, -.96]).astype(complex)

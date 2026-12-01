@@ -1,6 +1,6 @@
 """Coherent assembly of two measured transitions and a uniform four-mode lead."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.optimize import minimize_scalar
@@ -71,17 +71,32 @@ class Chain:
     def propagation(self, length_um):
         return np.diag(np.exp(-1j * self.beta * length_um * 1e-6))
 
-    def through(self, length_um, *, round_trips=False):
-        d = self.propagation(length_um)
+    def with_equal_inner_leads(self, lead_um):
+        """Move both narrow reference planes into the uniform pair by lead_um."""
+        if not np.isfinite(lead_um) or lead_um < 0:
+            raise ValueError("Длина узкого подвода должна быть конечной и неотрицательной")
+        d = self.propagation(lead_um)
+        return replace(self, input_transmission=d @ self.input_transmission,
+                       output_transmission=self.output_transmission @ d,
+                       narrow_reflection=d @ self.narrow_reflection @ d)
+
+    def launched_modes(self, length_um, *, round_trips=False):
+        """Amplitudes at the start of the straight section for each drive."""
         incident = self.input_transmission @ self.launch
         if round_trips:
             # The output is the longitudinal mirror of the input. In the
             # shared narrow mode basis both narrow-side reflections coincide.
             r = self.narrow_reflection
+            d = self.propagation(length_um)
             operator = np.eye(4) - r @ d @ r @ d
             if np.linalg.cond(operator) > 1e6:
                 raise ValueError("Повторные отражения плохо обусловлены на этой длине")
             incident = np.linalg.solve(operator, incident)
+        return incident
+
+    def through(self, length_um, *, round_trips=False):
+        d = self.propagation(length_um)
+        incident = self.launched_modes(length_um, round_trips=round_trips)
         return np.linalg.solve(self.output_arms, self.output_transmission @ d @ incident)
 
     def first_cross_maximum(self):

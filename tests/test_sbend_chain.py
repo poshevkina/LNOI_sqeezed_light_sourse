@@ -9,6 +9,7 @@ import numpy as np
 from linbo3.comsol_models.sbend.spatial import centerlines
 from linbo3.comsol_models.sbend.model import _set_ports
 from linbo3.comsol_models.sbend.checkpoint import checkpoint_path, checkpoint_time, save_checkpoint
+from linbo3.comsol_models.sbend.design_report import fraction_bounds
 from linbo3.coupler_chain import Chain, fitted_matrix, translate, wide_arm_basis
 from studies.sbend_chain import Column, assemble, measure_output
 from linbo3.modal_projection import Basis
@@ -18,7 +19,14 @@ class ChainTests(unittest.TestCase):
     def setUp(self):
         launch = np.kron(np.eye(2), np.array([[1., 1.], [1., -1.]]) / np.sqrt(2))
         self.chain = Chain(np.array([8e6, 8e6-5e4, 7e6, 7e6-2e4]), launch,
-                           np.eye(4), np.eye(4, dtype=complex), np.zeros((4, 4)), np.zeros((4, 4)))
+                           np.eye(4), np.eye(4, dtype=complex),
+                           np.zeros((4, 4), dtype=complex), np.zeros((4, 4)))
+
+    def test_equal_te_tm_ratios_do_not_guarantee_coherent_balance(self):
+        coupled = np.array([[1., 1.], [1., -1.], [0., 0.], [0., 0.]]) / np.sqrt(2)
+        independent = np.array([[1., 0.], [1., 0.], [0., 1.], [0., 1.]]) / np.sqrt(2)
+        np.testing.assert_allclose(fraction_bounds(np.stack((coupled, independent))),
+                                   [[0., 1.], [.5, .5]], atol=1e-14)
 
     def test_lossless_pair_reaches_cross_arm_at_l_pi(self):
         chain = self.chain
@@ -46,6 +54,15 @@ class ChainTests(unittest.TestCase):
         np.testing.assert_allclose(translate(moved, beta, -20), amps)
         self.chain.narrow_reflection[:] = .1 * np.eye(4)
         np.testing.assert_allclose(self.chain.through(0, round_trips=True), np.eye(4)/(1-.1**2))
+
+    def test_short_inner_leads_are_counted_once(self):
+        chain = self.chain
+        chain.narrow_reflection[:] = .05 * np.eye(4) + .015j
+        shifted = chain.with_equal_inner_leads(3)
+        for reflections in (False, True):
+            np.testing.assert_allclose(
+                shifted.through(28, round_trips=reflections),
+                chain.through(34, round_trips=reflections), atol=1e-13)
 
     def test_fit_uses_measured_drive_phase_and_amplitude(self):
         drives = np.diag([.8j, -.9j, .95, -.96]).astype(complex)

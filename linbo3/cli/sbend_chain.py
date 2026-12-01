@@ -141,6 +141,8 @@ def main(argv=None):
     actions.add_argument("--mesh-check", action="store_true")
     actions.add_argument("--report-output", action="store_true")
     actions.add_argument("--report-bs", action="store_true", help="передача всего BS и общий вход TE + TM")
+    actions.add_argument("--audit-propagation", action="store_true", help="проверка опорных плоскостей и перекачки по готовым полям")
+    actions.add_argument("--design-study", action="store_true", help="подбор длины BS/PBS по готовым матрицам")
     actions.add_argument("--report", action="store_true")
     actions.add_argument("--series", action="store_true", help="четыре прогона на рабочей сетке и отчёт")
     actions.add_argument("--worker", choices=tuple(name for name in CASES if name != "pilot-te"), help=argparse.SUPPRESS)
@@ -163,6 +165,16 @@ def main(argv=None):
                          ("input_gap_um", "output_gap_um", "radius_1_um", "radius_2_um",
                           "input_length_um", "output_length_um"))
         active_cases = tuple(jobs) if comparable else tuple(name for name in jobs if name != "pilot-te")
+        if args.design_study:
+            from linbo3.comsol_models.sbend.design_report import write_design_report
+            from linbo3.comsol_models.sbend.sections import WIDTH_UM
+
+            name = f"{report}-design"
+            geometry = tuple(config["geometry"][key] for key in ("g_in", "g_out", "R1", "R2", "L_in", "L_out"))
+            with workspace.reports.publish(name) as output:
+                write_design_report(workspace.reports.path(report), output, geometry, WIDTH_UM)
+            print(workspace.reports.path(name))
+            return 0
         if args.report_bs:
             from linbo3.comsol_models.sbend.bs_report import write_bs_report
 
@@ -273,6 +285,24 @@ def main(argv=None):
             return 0
         chain, reciprocity = assemble(columns["in-te"], columns["in-tm"], outgoing, left_te.incoming,
                                       left_te.outgoing, launch, left_te.modes["outgoing"], left_te.modes["incoming"])
+
+        if args.audit_propagation:
+            from linbo3.comsol_models.sbend.chain_report import _mesh_comparison
+            from linbo3.comsol_models.sbend.propagation_report import write_propagation_report
+
+            name = f"{report}-propagation"
+            summary = _mesh_comparison(columns["pilot-te"], columns["in-te"])[2] if "pilot-te" in columns else {}
+            if "mirror-te" in columns:
+                measured = columns["mirror-te"]
+                predicted = (chain.input_transmission @ measured.incident
+                             + chain.narrow_reflection @ measured.return_wave)
+                summary["independent_max_amplitude_error"] = {
+                    "mirror-te": float(np.max(abs(measured.transmitted - predicted)))}
+            with workspace.reports.publish(name) as output:
+                write_propagation_report(output, chain, left_te, results, summary,
+                                         jobs["in-te"].output_length_um, reciprocity)
+            print(workspace.reports.path(name))
+            return 0
 
         from linbo3.comsol_models.sbend.chain_report import write_chain_report
 

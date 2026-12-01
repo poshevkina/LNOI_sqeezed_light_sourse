@@ -235,7 +235,7 @@ def write_output_report(folder, response):
         includes_response_to_wide_return=True))
 
 
-def mesh_check(output, pilot_column, fine_column):
+def _mesh_comparison(pilot_column, fine_column):
     pilot, fine = (column.transmitted / np.linalg.norm(column.incident) for column in (pilot_column, fine_column))
     phase_delta = np.angle(fine[1] * fine[0].conj() * pilot[1].conj() * pilot[0])
     peak_delta = np.max(abs(abs(fine)**2-abs(pilot)**2))
@@ -243,6 +243,11 @@ def mesh_check(output, pilot_column, fine_column):
     result = dict(mesh_max_power_delta_w=float(peak_delta), mesh_te_phase_delta_rad=float(phase_delta),
                   mesh_te_phase_comparable=phase_checked,
                   mesh_agrees=bool(peak_delta <= .02 and phase_checked and abs(phase_delta) <= .1))
+    return pilot, fine, result
+
+
+def mesh_check(output, pilot_column, fine_column):
+    pilot, fine, result = _mesh_comparison(pilot_column, fine_column)
     figure, ax = plt.subplots(layout="constrained", figsize=(7, 4))
     ax.bar(np.arange(4)-.16, abs(pilot)**2, width=.32, label="контрольная")
     ax.bar(np.arange(4)+.16, abs(fine)**2, width=.32, label="рабочая")

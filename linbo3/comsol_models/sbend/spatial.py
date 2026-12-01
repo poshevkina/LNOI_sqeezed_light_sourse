@@ -16,14 +16,15 @@ WALL_NAMES = ("left", "right", "bottom", "top")
 def centerlines(z_um, parameters):
     """Ridge centers at constant z, from the two exact circular arcs."""
     g_in, g_out, r1, r2, lead, _ = parameters
-    angle = 2 * np.arcsin(np.sqrt((g_in - g_out) / (4 * (r1 + r2))))
+    direction = np.sign(g_in - g_out)
+    angle = 2 * np.arcsin(np.sqrt(abs(g_in - g_out) / (4 * (r1 + r2))))
     join = lead + r1 * np.sin(angle)
     end = lead + (r1 + r2) * np.sin(angle)
     def offset(distance, radius):
         sine = np.clip(distance / radius, 0., np.sin(angle))
         return radius * sine**2 / (1. + np.sqrt(1. - sine**2))
-    gap = np.where(z_um <= join, g_in - 2 * offset(z_um - lead, r1),
-                   g_out + 2 * offset(end - z_um, r2))
+    gap = np.where(z_um <= join, g_in - direction * 2 * offset(z_um - lead, r1),
+                   g_out + direction * 2 * offset(end - z_um, r2))
     return (gap + .5) / 2, np.array([lead, join, end])
 
 
@@ -40,7 +41,7 @@ def transport(z_um, flux, dx_um, dy_um, wall_flux):
     return power, outward, power[0] - power - outward.sum(axis=0)
 
 
-def sample_transport(java, geometry_scale):
+def sample_transport(java, geometry_scale, *, keep_magnetic=False):
     params = java.param()
     cross_width = params.evaluate("physical_width") * 1e6
     cross_height = 2 * params.evaluate("physical_half_height") * 1e6
@@ -71,6 +72,7 @@ def sample_transport(java, geometry_scale):
     interp.set("expr", [f"comp1.E{axis}" for axis in "xyz"] + [f"comp1.sbh{axis}" for axis in "xyz"])
     shape = (len(z), len(y), len(x))
     intensity = np.empty(shape, dtype=np.float32)
+    magnetic_intensity = np.empty(shape, dtype=np.float32) if keep_magnetic else None
     flux = np.empty((3, *shape), dtype=np.float32)
     walls = np.empty((4, len(z)), dtype=float)
     for first in range(0, len(z), 5):
@@ -84,6 +86,8 @@ def sample_transport(java, geometry_scale):
         electric, magnetic = np.split(data, 2)
         sx, sy, sz = poynting(electric, magnetic)
         intensity[batch] = np.sum(abs(electric[..., :ends[0]])**2, axis=0).reshape(count, *shape[1:])
+        if magnetic_intensity is not None:
+            magnetic_intensity[batch] = np.sum(abs(magnetic[..., :ends[0]])**2, axis=0).reshape(count, *shape[1:])
         flux[:, batch] = np.array([sx[:, :ends[0]], sy[:, :ends[0]], sz[:, :ends[0]]]).reshape(
             3, count, *shape[1:]
         )
@@ -92,8 +96,11 @@ def sample_transport(java, geometry_scale):
             walls[index, batch] = sign * component[:, ends[index]:ends[index + 1]].sum(axis=1) * length * 1e-12
     power, wall_integral, closure = transport(z, flux[2], dx, dy, walls)
     centers, _ = centerlines(z, values)
-    return dict(
+    result = dict(
         map_x_um=x, map_y_um=y, map_z_um=z, ridge_center_um=centers, arc_limits_um=landmarks,
         map_e2=intensity, map_s_w_m2=flux, window_power_w=power, wall_w_per_um=walls,
         wall_cumulative_w=wall_integral, window_closure_w=closure,
     )
+    if magnetic_intensity is not None:
+        result["map_h2"] = magnetic_intensity
+    return result

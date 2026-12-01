@@ -8,10 +8,12 @@
 супермоды широкого входа. Выходной торец и боковые стороны поглощаются PML.
 [Исходная модель MPH](../linbo3/comsol_models/sbend/lnoi_sbend_coupler.mph)
 
+[Связка двух переходов R150 и прямой пары](sbend-chain.md)
+
 ## Где что лежит
 
 - `linbo3/comsol_models/sbend/` содержит исходный MPH и адаптер модели. Как и у одиночного 2D-волновода, настройки модели применяет адаптер, а серии параметров задаются снаружи.
-- Ручные пользовательские EWFD/Beam Envelopes модели находятся вне проекта. Сценарии не читают и не изменяют их. Технические экспорты `--prepare-mph` и recovery находятся внутри выбранного `results/comsol/sbend/exports/`.
+- Для ручной проверки в Desktop есть две модели R25 со встроенными профилями. [quasi-TE](../linbo3/comsol_models/sbend/desktop/r25-quasi-te-left.mph) · [quasi-TM](../linbo3/comsol_models/sbend/desktop/r25-quasi-tm-left.mph). Технические экспорты `--prepare-mph` и файлы восстановления лежат внутри выбранного `results/comsol/sbend/exports/`.
 - `studies/sbend_coupler.py` читает `run_config_sbend.json` или `run_config_sbend_radii.json`, назначает ID задач и собирает отчёты. ID зависит от содержимого исходника, параметров задачи и настроек 2D-сечений.
 - `field_maps/` содержит локальные профили 2D-мод. В `results/comsol/sbend/` лежат численные результаты, манифесты, журналы и сохранённая диагностика сетки. Старые `sbend.mph` в этих папках остаются локальными и игнорируются Git. Для чтения результатов используются NPZ и JSON.
 - `results/studies/sbend/` и `results/studies/sbend-radii/` содержат отчёты и графики, доступные после клонирования. Ссылки на NPZ в сводках ведут к локальному кэшу полей.

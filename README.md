@@ -64,6 +64,10 @@
 Команда `python -m studies.sbend_walkthrough` покажет, какие поля и расчёты доступны.
 Описание действий и пример Python API приведены в [руководстве по S-изгибу](docs/sbend.md).
 
+Для ручной проверки в COMSOL Desktop доступны модели R25 со встроенными профилями [quasi-TE](linbo3/comsol_models/sbend/desktop/r25-quasi-te-left.mph) и [quasi-TM](linbo3/comsol_models/sbend/desktop/r25-quasi-tm-left.mph). Для R150 см. [настройки сетки и решателя](docs/sbend-comsol-run.md) и [отчёт по передаче всего BS](results/studies/sbend-chain-r150-bs/README.md).
+
+[Передача готовых 3D-полей и решённых моделей R150 коллеге](docs/sbend-handoff.md)
+
 ### 1. Подготовить окружение
 
 Для просмотра сохранённых отчётов нужен **Python ≥ 3.11**. Для нового расчёта установите **COMSOL Multiphysics** с подходящей лицензией и Python-зависимости из набора `comsol`.

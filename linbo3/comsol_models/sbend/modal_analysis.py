@@ -3,9 +3,11 @@
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.linalg import eigh
 
-from ..coupled.analysis import IMAG_LIMIT, RIDGE_LIMIT, basis, output_basis, paired_modes
-from ...modal_projection import Basis, FAMILIES, power, reflect_x
+from ..coupled.analysis import (IMAG_LIMIT, PARITY_LIMIT, RIDGE_LIMIT, basis, output_basis,
+                                paired_modes, select_pair)
+from ...modal_projection import Basis, FAMILIES, matrix, power, reflect_x
 
 
 WAVELENGTH_UM = 1.55
@@ -76,6 +78,79 @@ def profiles(sections, cross_width, family, side, mode_id, pair_ids):
         localization_fraction=localized,
     ))
 
+
+def modal_beta(modes):
+    indices = np.array([complex(mode["neff_real"], mode["neff_imag"]) for mode in modes])
+    return 2 * np.pi * indices / (WAVELENGTH_UM * 1e-6)
+
+
+def wide_port_basis(modes, x, area):
+    """Resolve parity inside a confirmed nearly degenerate wide pair, if needed."""
+    electric, magnetic, info = [], [], []
+    for family in FAMILIES:
+        candidates, status = select_pair([mode.candidate for mode in modes.values()], family)
+        if status not in ("paired", "degenerate_subspace"):
+            raise ValueError(f"Широкий порт, {family}: {status}")
+        selected = [modes[item.solution] for item in candidates]
+        pair = basis(selected, area)
+        if status == "paired":
+            electric.extend(pair.electric)
+            magnetic.extend(pair.magnetic)
+            info.extend(mode.metadata() for mode in selected)
+            continue
+        e, h = pair.electric, pair.magnetic
+        reflection = matrix(*reflect_x(e, h), e, h, area)
+        parity, coefficients = eigh((reflection + reflection.conj().T) / 2, pair.gram)
+        if parity[0] > -PARITY_LIMIT or parity[1] < PARITY_LIMIT:
+            raise ValueError(f"Не удалось выделить чётность в вырожденном подпространстве {family}")
+        neff = [item.neff for item in candidates]
+        ids = [item.key for item in candidates]
+        for value, weights in zip(parity[::-1], coefficients.T[::-1], strict=True):
+            mixed_e = np.einsum("m,mcyx->cyx", weights, e)
+            mixed_h = np.einsum("m,mcyx->cyx", weights, h)
+            dominant = mixed_e[FAMILIES.index(family)][..., x < 0].ravel()
+            phase = np.exp(-1j*np.angle(dominant[np.argmax(abs(dominant))]))
+            mixed_neff = np.average(neff, weights=abs(weights)**2)
+            electric.append(mixed_e * phase)
+            magnetic.append(mixed_h * phase)
+            info.append(dict(id="+".join(ids), family=family, vector_parity=float(value),
+                             component_phase_cos=float(np.sign(value) * (-1 if family == "quasi-TE" else 1)),
+                             neff_real=float(mixed_neff.real), neff_imag=float(mixed_neff.imag),
+                             parity_from="degenerate_subspace", neff_pair_span=float(abs(neff[0]-neff[1]))))
+    return Basis.normalized(np.array(electric), np.array(magnetic), area), info
+
+
+def transition_profiles(sections, cross_width, family, side, direction, parity):
+    """Use the same four eigenmodes at each port for every matrix column."""
+    x, y = sample_axes(cross_width)
+    area = (x[1] - x[0]) * (y[1] - y[0])
+    isolated, wide, narrow = sections
+    wide_basis, wide_modes = wide_port_basis(wide, x, area)
+    narrow_basis, narrow_modes = output_basis(narrow, area)
+    if direction == "input":
+        target = isolated_mode(isolated, family, None, area)
+        electric, magnetic = (target.electric, target.magnetic) if side == "left" else reflect_x(
+            target.electric, target.magnetic
+        )
+        # The localized excitation must not contain the other polarization.
+        indices = [index for index, mode in enumerate(wide_modes) if mode["family"] == family]
+        family_basis = Basis(wide_basis.electric[indices], wide_basis.magnetic[indices], area)
+        weights = np.zeros(4, dtype=complex)
+        weights[indices], capture, localization = family_basis.launch(electric, magnetic, side)
+        if min(capture, localization) < .90:
+            raise ValueError(f"Не удалось локализовать возбуждение {family} {side}: {capture=:.3f}, {localization=:.3f}")
+        info = dict(isolated=target.metadata(), capture_fraction=capture, localization_fraction=localization)
+        incoming, outgoing, modes_in, modes_out = wide_basis, narrow_basis, wide_modes, narrow_modes
+    else:
+        weights = np.array([mode["family"] == family and (parity is None or np.sign(mode["vector_parity"]) == parity)
+                            for mode in narrow_modes], dtype=complex)
+        if np.count_nonzero(weights) != (2 if parity is None else 1):
+            raise ValueError(f"Не найдены запрошенные супермоды {family}, чётность {parity}")
+        weights /= np.sqrt(np.vdot(weights, narrow_basis.gram @ weights).real)
+        info = dict(launch_family=family, launch_parity=parity)
+        incoming, outgoing, modes_in, modes_out = narrow_basis, wide_basis, narrow_modes, wide_modes
+    return Profiles(x, y, incoming, outgoing, weights, modal_beta(modes_in).real,
+                    dict(info, incoming=modes_in, outgoing=modes_out))
 
 
 def project_sections(electric, magnetic, z_m, fields):

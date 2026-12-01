@@ -444,6 +444,17 @@ def mesh_comparison(comparison, output, *, finish=_finish):
     finish(fig, output / "local_mesh_comparison.png")
 
 
+def write_case_figures(result, folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    write_csv(folder / "longitudinal.csv", result.longitudinal())
+    transport(result, folder)
+    longitudinal_maps(result, folder)
+    atlas(result, folder)
+    outlet_figures(result, folder)
+    wall_maps(result, folder)
+    arm_transfer(result, folder)
+
+
 def write_radius_report(output, jobs):
     results = [RadiusResult.load(job) for job in jobs if job.parameters.get("spatial") and job.ready()]
     if not results:
@@ -452,16 +463,9 @@ def write_radius_report(output, jobs):
     for result in results:
         folder = output / "cases" / (result.case["name"] + "-" + result.case["family"].lower()
                                      + "-" + result.case["side"])
-        folder.mkdir(parents=True, exist_ok=True)
         metrics.append(result.metrics())
         segments.append(result.segments())
-        write_csv(folder / "longitudinal.csv", result.longitudinal())
-        transport(result, folder)
-        longitudinal_maps(result, folder)
-        atlas(result, folder)
-        outlet_figures(result, folder)
-        wall_maps(result, folder)
-        arm_transfer(result, folder)
+        write_case_figures(result, folder)
     metrics = pd.DataFrame(metrics)
     segments = pd.concat(segments, ignore_index=True)
     write_csv(output / "radius_metrics.csv", metrics)

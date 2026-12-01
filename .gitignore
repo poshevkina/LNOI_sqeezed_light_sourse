@@ -32,15 +32,16 @@ Thumbs.db
 # Local COMSOL snapshots and field arrays. Reports and run metadata can be committed.
 /results/**/*.mph
 /results/comsol/**/*.npz
+/results/comsol/sbend/*/tmp*/
+/results/comsol/sbend/exports/recovery/*.json
 /results/verification/**/*.npz
+/results/studies/sbend-chain-r150/matrices.npz
 
 # Local COMSOL models, derived templates and custom Desktop exports.
 /linbo3/comsol_models/coupled/coupled_waveguides_2d_clean.mph
 /linbo3/comsol_models/coupler_3d/lnoi_coupler_3d_ports.mph
 /linbo3/comsol_models/coupler_3d/lnoi_coupler_3d.mph
 /linbo3/comsol_models/sbend/desktop/local/
-/linbo3/comsol_models/sbend/desktop/r25-quasi-te-left.mph
-/linbo3/comsol_models/sbend/desktop/r25-quasi-tm-left.mph
 
 # Maintenance quarantine.
 /results/.quarantine/
